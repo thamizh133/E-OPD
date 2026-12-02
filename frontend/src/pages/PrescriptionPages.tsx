@@ -1,0 +1,570 @@
+import React, { useState } from 'react';
+import { Eye, FileText, Plus, Printer, Trash2 } from '../components/Icons';
+import { useEopd } from '../context/EopdContext';
+import { canCreate, canDelete } from '../data/rbac';
+import { Barcode } from '../components/Barcode';
+import { PrescriptionMedicineRow } from '../types/eopd';
+
+export const EPrescriptionGenerationPage: React.FC = () => {
+  const {
+    currentRole,
+    clinic,
+    patients,
+    visits,
+    staff,
+    inventory,
+    labCatalog,
+    selectedVisitId,
+    setSelectedVisitId,
+    savePrescription,
+    navigate,
+  } = useEopd();
+
+  const allowed = canCreate(currentRole, 'e_prescription');
+  const drugInventory = inventory.filter((i) => i.category === 'Drugs');
+  const visit = visits.find((v) => v.id === selectedVisitId) || visits[0];
+  const patient = patients.find((p) => p.mrn === visit?.patientMrn);
+  const doctors = staff.filter((s) => s.role === 'DOCTOR');
+  const doctor = doctors.find((d) => d.id === visit?.assignedDoctorId) || doctors[0];
+
+  const [complaints, setComplaints] = useState(visit?.complaints || '');
+  const [clinicalFindings, setClinicalFindings] = useState('');
+  const [diagnosis, setDiagnosis] = useState('');
+  const [notes, setNotes] = useState('');
+  const [proceduresConducted, setProceduresConducted] = useState('None');
+  const [surgicalIntervention, setSurgicalIntervention] = useState(false);
+  const [advice, setAdvice] = useState('Avoid oily and spicy food.');
+  const [followUpDate, setFollowUpDate] = useState('');
+  const [labTestMode, setLabTestMode] = useState<'Grouped' | 'Individual'>('Grouped');
+  const [labTestsRequested, setLabTestsRequested] = useState<string[]>([]);
+
+  const [rows, setRows] = useState<PrescriptionMedicineRow[]>([
+    {
+      inventoryId: drugInventory[0]?.id || '',
+      formType: 'Tablet',
+      drugName: drugInventory[0]?.genericName || 'Paracetamol',
+      strength: '500mg',
+      durationDays: 5,
+      dietPreference: 'After food',
+      dosage: { morning: '1', afternoon: '0', evening: '0', night: '1' },
+      specialOrders: '',
+      totalUnits: 10,
+    },
+  ]);
+
+  const addRow = () => {
+    const first = drugInventory[0];
+    setRows((prev) => [
+      ...prev,
+      {
+        inventoryId: first?.id || '',
+        formType: 'Tablet',
+        drugName: first?.genericName || '',
+        strength: '',
+        durationDays: 5,
+        dietPreference: 'After food',
+        dosage: { morning: '1', afternoon: '0', evening: '0', night: '1' },
+        specialOrders: '',
+        totalUnits: 10,
+      },
+    ]);
+  };
+
+  const toggleTest = (name: string) => {
+    setLabTestsRequested((prev) =>
+      prev.includes(name) ? prev.filter((t) => t !== name) : [...prev, name]
+    );
+  };
+
+  const handleGenerate = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!allowed || !visit || !patient) return;
+    savePrescription({
+      visitId: visit.id,
+      patientMrn: patient.mrn,
+      doctorId: doctor?.id || 'DOC-01',
+      referredBy: doctor?.name || 'Doctor',
+      complaints: complaints || visit.complaints,
+      clinicalFindings,
+      diagnosis,
+      notes,
+      proceduresConducted,
+      surgicalIntervention,
+      items: rows,
+      labTestsRequested,
+      labTestMode,
+      advice,
+      followUpDate,
+    });
+    navigate('E_Prescription_View');
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div className="card" style={{ borderTop: '5px solid #CCFF99' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 18 }}>E-Prescription Generation (Doctor)</h2>
+            <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
+              Prefetches Clinic, Doctor, Patient, Vitals & Disease History; lists drugs directly from Inventory.
+            </p>
+          </div>
+          <span className="badge flow-badge-DOCTOR">DOCTOR · CRUD</span>
+        </div>
+
+        {!allowed && (
+          <div className="badge flow-badge-ALERT" style={{ padding: '8px 12px', borderRadius: 8, marginBottom: 12 }}>
+            Role {currentRole} has READ-only access to E-Prescription. Switch to DOCTOR to generate or edit.
+          </div>
+        )}
+
+        {/* Prefetched Header Strip */}
+        <div className="card" style={{ background: 'var(--flow-doctor-soft)', marginBottom: 14, fontSize: 12.5 }}>
+          <div className="form-grid">
+            <div className="field">
+              <label>Select Active Visit</label>
+              <select value={visit?.id || ''} onChange={(e) => setSelectedVisitId(e.target.value)}>
+                {visits.map((v) => {
+                  const p = patients.find((pt) => pt.mrn === v.patientMrn);
+                  return (
+                    <option key={v.id} value={v.id}>
+                      {v.id} — {p?.name} ({v.patientMrn})
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+            <div>
+              <strong>Clinic & Doctor (Prefetched)</strong>
+              <div>{clinic.establishmentName} · {clinic.contactNumber}</div>
+              <div>{doctor?.name} ({doctor?.degree} · Reg: {doctor?.registrationNumber})</div>
+            </div>
+            <div>
+              <strong>Patient & Vitals (Prefetched)</strong>
+              <div>{patient?.name} ({patient?.age}y / {patient?.sex}) · {patient?.mrn}</div>
+              <div>
+                Temp {visit?.tempF}°F · SpO2 {visit?.spo2}% · PR {visit?.pr} · BP {visit?.bp} · {visit?.weightKg}kg / {visit?.heightCm}cm
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <form onSubmit={handleGenerate} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="form-grid">
+            <div className="field">
+              <label>Chief Complaints</label>
+              <input disabled={!allowed} value={complaints} onChange={(e) => setComplaints(e.target.value)} />
+            </div>
+            <div className="field">
+              <label>Clinical Findings</label>
+              <input disabled={!allowed} value={clinicalFindings} onChange={(e) => setClinicalFindings(e.target.value)} />
+            </div>
+            <div className="field">
+              <label>Diagnosis</label>
+              <input required disabled={!allowed} value={diagnosis} onChange={(e) => setDiagnosis(e.target.value)} placeholder="Primary diagnosis" />
+            </div>
+            <div className="field">
+              <label>Procedures Conducted / Surgical Intervention</label>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <input disabled={!allowed} value={proceduresConducted} onChange={(e) => setProceduresConducted(e.target.value)} />
+                <label style={{ display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap', fontSize: 12 }}>
+                  <input
+                    type="checkbox"
+                    disabled={!allowed}
+                    checked={surgicalIntervention}
+                    onChange={(e) => setSurgicalIntervention(e.target.checked)}
+                  />
+                  Surgical?
+                </label>
+              </div>
+            </div>
+          </div>
+
+          {/* Rx Rows from Inventory */}
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <strong style={{ fontSize: 14 }}>Medicines (Lists from Inventory)</strong>
+              <button type="button" disabled={!allowed} className="btn btn-sm flow-badge-FORMS" onClick={addRow}>
+                <Plus size={13} /> Add Medicine Row
+              </button>
+            </div>
+            <div style={{ overflowX: 'auto' }}>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Inventory Drug</th>
+                    <th>Form & Strength</th>
+                    <th>Days & Units</th>
+                    <th>Diet Preference</th>
+                    <th>Dosage (M-A-E-N)</th>
+                    <th>Special Orders</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row, idx) => (
+                    <tr key={idx}>
+                      <td>
+                        <select
+                          disabled={!allowed}
+                          value={row.inventoryId}
+                          onChange={(e) => {
+                            const inv = drugInventory.find((i) => i.id === e.target.value);
+                            setRows((prev) =>
+                              prev.map((r, i) =>
+                                i === idx
+                                  ? { ...r, inventoryId: e.target.value, drugName: inv?.brandName || inv?.genericName || r.drugName }
+                                  : r
+                              )
+                            );
+                          }}
+                        >
+                          {drugInventory.map((inv) => (
+                            <option key={inv.id} value={inv.id}>
+                              {inv.brandName} ({inv.genericName}) [Stock: {inv.stockQuantity}]
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 4 }}>
+                          <select
+                            disabled={!allowed}
+                            value={row.formType}
+                            onChange={(e) =>
+                              setRows((prev) =>
+                                prev.map((r, i) => (i === idx ? { ...r, formType: e.target.value as PrescriptionMedicineRow['formType'] } : r))
+                              )
+                            }
+                          >
+                            {['Tablet', 'Syrup', 'Capsule', 'Inhaler', 'Injection', 'Drops', 'Ointment'].map((f) => (
+                              <option key={f} value={f}>{f}</option>
+                            ))}
+                          </select>
+                          <input
+                            style={{ width: 78 }}
+                            disabled={!allowed}
+                            placeholder="500mg"
+                            value={row.strength}
+                            onChange={(e) =>
+                              setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, strength: e.target.value } : r)))
+                            }
+                          />
+                        </div>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 4 }}>
+                          <input
+                            type="number"
+                            min={1}
+                            style={{ width: 55 }}
+                            disabled={!allowed}
+                            value={row.durationDays}
+                            onChange={(e) =>
+                              setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, durationDays: Number(e.target.value) } : r)))
+                            }
+                          />
+                          <input
+                            type="number"
+                            min={1}
+                            style={{ width: 60 }}
+                            disabled={!allowed}
+                            title="Total billable units"
+                            value={row.totalUnits}
+                            onChange={(e) =>
+                              setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, totalUnits: Number(e.target.value) } : r)))
+                            }
+                          />
+                        </div>
+                      </td>
+                      <td>
+                        <select
+                          disabled={!allowed}
+                          value={row.dietPreference}
+                          onChange={(e) =>
+                            setRows((prev) =>
+                              prev.map((r, i) =>
+                                i === idx ? { ...r, dietPreference: e.target.value as 'Before food' | 'After food' } : r
+                              )
+                            )
+                          }
+                        >
+                          <option value="After food">After food</option>
+                          <option value="Before food">Before food</option>
+                        </select>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 3 }}>
+                          {(['morning', 'afternoon', 'evening', 'night'] as const).map((slot) => (
+                            <input
+                              key={slot}
+                              disabled={!allowed}
+                              style={{ width: 38, textAlign: 'center' }}
+                              value={row.dosage[slot]}
+                              onChange={(e) =>
+                                setRows((prev) =>
+                                  prev.map((r, i) =>
+                                    i === idx ? { ...r, dosage: { ...r.dosage, [slot]: e.target.value } } : r
+                                  )
+                                )
+                              }
+                            />
+                          ))}
+                        </div>
+                      </td>
+                      <td>
+                        <input
+                          disabled={!allowed}
+                          value={row.specialOrders}
+                          placeholder="e.g. 6th hourly / allergies"
+                          onChange={(e) =>
+                            setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, specialOrders: e.target.value } : r)))
+                          }
+                        />
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          disabled={!allowed || rows.length <= 1}
+                          className="btn btn-sm"
+                          onClick={() => setRows((prev) => prev.filter((_, i) => i !== idx))}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Lab Test Request Branch (Page 3 Diamond) */}
+          <div className="card" style={{ background: 'var(--flow-lab-soft)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
+              <strong style={{ fontSize: 13.5 }}>Lab Test Requests (Triggers Notification to Lab Technician)</strong>
+              <select
+                disabled={!allowed}
+                value={labTestMode}
+                onChange={(e) => setLabTestMode(e.target.value as 'Grouped' | 'Individual')}
+              >
+                <option value="Grouped">Grouped Tests</option>
+                <option value="Individual">Individual Tests</option>
+              </select>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {labCatalog.map((t) => {
+                const checked = labTestsRequested.includes(t.name);
+                return (
+                  <button
+                    type="button"
+                    key={t.id}
+                    disabled={!allowed}
+                    className={`pill-btn ${checked ? 'active' : ''}`}
+                    onClick={() => toggleTest(t.name)}
+                  >
+                    {t.name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="form-grid">
+            <div className="field">
+              <label>Advice Given</label>
+              <input disabled={!allowed} value={advice} onChange={(e) => setAdvice(e.target.value)} />
+            </div>
+            <div className="field">
+              <label>Follow Up Date</label>
+              <input type="date" disabled={!allowed} value={followUpDate} onChange={(e) => setFollowUpDate(e.target.value)} />
+            </div>
+            <div className="field">
+              <label>Internal Notes</label>
+              <input disabled={!allowed} value={notes} onChange={(e) => setNotes(e.target.value)} />
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button type="submit" disabled={!allowed} className="btn btn-primary">
+              <FileText size={15} /> Generate E-Prescription & Route Visit
+            </button>
+            <button type="button" className="btn" onClick={() => navigate('E_Prescription_View')}>
+              <Eye size={15} /> View Saved E-Prescriptions
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+export const EPrescriptionViewPage: React.FC = () => {
+  const {
+    currentRole,
+    clinic,
+    prescriptions,
+    patients,
+    visits,
+    staff,
+    selectedPrescriptionId,
+    setSelectedPrescriptionId,
+    deletePrescription,
+    navigate,
+  } = useEopd();
+
+  const rx = prescriptions.find((p) => p.id === selectedPrescriptionId) || prescriptions[0];
+  const patient = patients.find((p) => p.mrn === rx?.patientMrn);
+  const visit = visits.find((v) => v.id === rx?.visitId);
+  const doctor = staff.find((s) => s.id === rx?.doctorId);
+  const canDel = canDelete(currentRole, 'e_prescription');
+
+  if (!rx) {
+    return (
+      <div className="card">
+        <p>No E-Prescriptions generated yet.</p>
+        <button className="btn btn-primary" onClick={() => navigate('E_Prescription_Generation')}>
+          Generate E-Prescription
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div className="card no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <strong style={{ fontSize: 14 }}>Select E-Prescription:</strong>
+          <select
+            value={rx.id}
+            onChange={(e) => setSelectedPrescriptionId(e.target.value)}
+            style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid var(--border-strong)' }}
+          >
+            {prescriptions.map((p) => {
+              const pt = patients.find((x) => x.mrn === p.patientMrn);
+              return (
+                <option key={p.id} value={p.id}>
+                  {p.id} — {pt?.name} ({p.diagnosis})
+                </option>
+              );
+            })}
+          </select>
+        </div>
+
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="btn btn-sm btn-primary" onClick={() => window.print()}>
+            <Printer size={14} /> Print E-Prescription
+          </button>
+          <button className="btn btn-sm flow-badge-PHARMACIST" onClick={() => navigate('Billing_Page')}>
+            Send to Pharmacy Billing →
+          </button>
+          {canDel && (
+            <button className="btn btn-sm btn-danger" onClick={() => deletePrescription(rx.id)}>
+              <Trash2 size={14} /> Delete
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Printable Sheet matching sample fauHsV5jSkM1cbhRgRu6-4 */}
+      <div className="print-sheet">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #0f172a', paddingBottom: 12, marginBottom: 14 }}>
+          <div>
+            <div style={{ fontWeight: 800, fontSize: 16, color: '#0369a1' }}>{doctor?.name}</div>
+            <div style={{ fontSize: 12 }}>{doctor?.degree} | Reg. No: {doctor?.registrationNumber}</div>
+            <div style={{ fontSize: 12 }}>Mob: {doctor?.phoneNumber}</div>
+          </div>
+          <div style={{ textAlign: 'right' }}>
+            <div style={{ fontWeight: 800, fontSize: 16, color: '#0f766e' }}>{clinic.establishmentName}</div>
+            <div style={{ fontSize: 12 }}>{clinic.address}</div>
+            <div style={{ fontSize: 12 }}>Ph: {clinic.contactNumber} | {doctor?.clinicTimings}</div>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+          <Barcode value={rx.id} />
+          <div style={{ fontSize: 12.5 }}>
+            <strong>Date:</strong> {new Date(rx.createdAt).toLocaleString()}
+          </div>
+        </div>
+
+        <div style={{ fontSize: 13, lineHeight: 1.6, marginBottom: 12 }}>
+          <div>
+            <strong>MRN: {patient?.mrn} — {patient?.name}</strong> ({patient?.sex} / {patient?.age} Y)
+          </div>
+          <div>Address: {patient?.address}</div>
+          <div>
+            Weight: {visit?.weightKg} kg, Height: {visit?.heightCm} cm, Temp: {visit?.tempF}°F, PR: {visit?.pr}, BP: {visit?.bp} mmHg, SpO2: {visit?.spo2}%
+          </div>
+          <div>
+            <strong>Known Disease & Medication History:</strong>{' '}
+            {patient?.diseaseHistory
+              .filter((d) => d.active)
+              .map((d) => `${d.disease} (${d.medications})`)
+              .join('; ') || 'None'}
+          </div>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, borderTop: '1px solid #cbd5e1', borderBottom: '1px solid #cbd5e1', padding: '8px 0', marginBottom: 12, fontSize: 13 }}>
+          <div>
+            <strong>Chief Complaints:</strong> {rx.complaints}
+          </div>
+          <div>
+            <strong>Clinical Findings:</strong> {rx.clinicalFindings || '-'}
+          </div>
+          <div>
+            <strong>Diagnosis:</strong> {rx.diagnosis}
+          </div>
+          <div>
+            <strong>Procedures:</strong> {rx.proceduresConducted}
+          </div>
+        </div>
+
+        <div style={{ fontWeight: 800, fontSize: 15, marginBottom: 6 }}>℞ Prescription</div>
+        <table className="data-table" style={{ marginBottom: 14 }}>
+          <thead>
+            <tr>
+              <th>Type & Medicine</th>
+              <th>Strength</th>
+              <th>Duration</th>
+              <th>Food</th>
+              <th>M - A - E - N</th>
+              <th>Special Orders</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rx.items.map((item, i) => (
+              <tr key={i}>
+                <td>
+                  <strong>{item.formType}</strong> {item.drugName}
+                </td>
+                <td>{item.strength}</td>
+                <td>{item.durationDays} days</td>
+                <td>{item.dietPreference}</td>
+                <td style={{ fontFamily: 'monospace' }}>
+                  {item.dosage.morning}-{item.dosage.afternoon}-{item.dosage.evening}-{item.dosage.night}
+                </td>
+                <td>{item.specialOrders || '-'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        <div style={{ fontSize: 13, lineHeight: 1.6, marginBottom: 24 }}>
+          <div>
+            <strong>Investigations (Lab Tests):</strong>{' '}
+            {rx.labTestsRequested.length > 0 ? `${rx.labTestsRequested.join(', ')} (${rx.labTestMode})` : 'None'}
+          </div>
+          <div><strong>Advice Given:</strong> {rx.advice}</div>
+          <div><strong>Follow Up:</strong> {rx.followUpDate || 'As advised'}</div>
+        </div>
+
+        <div style={{ textAlign: 'right', paddingTop: 18 }}>
+          <div style={{ fontStyle: 'italic', fontSize: 14 }}>Signature</div>
+          <strong>{doctor?.name}</strong>
+          <div style={{ fontSize: 12 }}>{doctor?.degree}</div>
+        </div>
+      </div>
+    </div>
+  );
+};

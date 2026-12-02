@@ -1,0 +1,283 @@
+export type Role = 'ADMIN' | 'DOCTOR' | 'NURSE' | 'LAB_TECH' | 'PHARMACIST';
+
+/**
+ * Exact 25 pages from `Pages List` on Page 2 (`Workflow`) of E_OPD_ATTRIBUTES_FLOWCHART.drawio
+ */
+export type PageId =
+  | 'Signup_Login'
+  | 'Clinic_Registration_Form'
+  | 'Approval_Pending_Page'
+  | 'Clinic_Profile_Page'
+  | 'Inventory_Page'
+  | 'Settings_Page'
+  | 'Admin_Dashboard_Page'
+  | 'Doctor_Signup_page'
+  | 'Nurse/Staff_Signup_page'
+  | 'New_Patient_Signup_page'
+  | 'Existing_Patient_Details_page'
+  | 'Patient_Vitals_page'
+  | 'Patient_Triage_page'
+  | 'Pharmacist_Signup_page'
+  | 'Lab_Technician_Signup_page'
+  | 'Doctor_Profile_Page'
+  | 'Nurse_Profile_Page'
+  | 'Lab_Technician_Profile_Page'
+  | 'Pharmacist_Profile_Page'
+  | 'E_Prescription_Generation'
+  | 'E_Prescription_View'
+  | 'Billing_Page'
+  | 'Lab_Report_Entry_Page'
+  | 'Lab_Report_Create_Page'
+  | 'Lab_Report_Print_Page';
+
+export interface ClinicRegistration {
+  id: string;
+  registrationType: 'Self Registration' | 'Clinic';
+  name: string;
+  establishmentName: string;
+  establishmentRegNumber: string;
+  facilityRequired: string;
+  bioWasteOpted: boolean;
+  disposalFacilitatorName: string;
+  hasPharmacy: boolean;
+  hasLab: boolean;
+  staffCounts: {
+    nurses: number;
+    pharmacists: number;
+    labTechs: number;
+    otherStaff: number;
+  };
+  doctorCount: number;
+  pharmacyDIN: string;
+  gstin: string;
+  inventoryMode: 'Self Made Inventory' | 'Inventory assistance';
+  bedCount: number;
+  address: string;
+  contactNumber: string;
+  approvalStatus: 'Pending' | 'Approved';
+  submittedAt: string;
+  openemrFacilityUuid?: string;
+}
+
+export interface StaffMember {
+  id: string;
+  role: Exclude<Role, 'ADMIN'>;
+  name: string;
+  age: number;
+  sex: 'Male' | 'Female' | 'Other';
+  degree: string;
+  degreeCertificateName: string;
+  phoneNumber: string;
+  // Doctor-specific attributes
+  registrationNumber?: string;
+  clinicTimings?: string;
+  ePrescriptionService?: boolean;
+  // Nurse / Lab Tech / Pharmacist-specific attributes
+  experienceYears?: string;
+  experienceCertificateName?: string;
+  // Admin verification & consent workflow
+  verified: boolean;
+  credentialsCreated: boolean;
+  credentialsShared: boolean;
+  loginUsername?: string;
+  consentSigned: boolean;
+  consentSignedAt?: string;
+}
+
+export interface DiseaseHistoryEntry {
+  disease: string;
+  medications: string;
+  active: boolean;
+}
+
+export interface Patient {
+  mrn: string;
+  name: string;
+  age: number;
+  sex: 'Male' | 'Female' | 'Other';
+  address: string;
+  govIdOptional: string;
+  phoneNumber: string;
+  heightCm: number;
+  weightKg: number;
+  differentlyAbled: boolean;
+  diseaseHistory: DiseaseHistoryEntry[];
+  createdAt: string;
+  openemrUuid?: string;
+  openemrPid?: string;
+}
+
+export type VisitStage =
+  | 'Registered'
+  | 'Vitals_Recorded'
+  | 'Triaged'
+  | 'Waiting_List'
+  | 'Doctor_Visit'
+  | 'Surgical_Intervention'
+  | 'Lab_Requested'
+  | 'Pharmacy_Billing'
+  | 'Completed';
+
+export interface VisitEntry {
+  id: string;
+  patientMrn: string;
+  tempF: number;
+  spo2: number;
+  pr: number;
+  bp: string;
+  weightKg: number;
+  heightCm: number;
+  complaints: string;
+  triagePriority: 'Normal' | 'Priority' | 'Urgent';
+  triageCriteria: string;
+  stage: VisitStage;
+  assignedDoctorId: string;
+  createdAt: string;
+  openemrEncounterUuid?: string;
+}
+
+export type InventoryCategory =
+  | 'Drugs'
+  | 'Surgicals'
+  | 'Lab Items'
+  | 'Equipment & Stationaries'
+  | 'Pads & Cards';
+
+export interface InventoryItem {
+  id: string;
+  category: InventoryCategory;
+  subCategory: string;
+  genericName: string;
+  brandName: string;
+  batchNo: string;
+  units: string;
+  perStripCount: number;
+  stripsCount: number;
+  stockQuantity: number;
+  reorderLevel: number;
+  perUnitPrice: number;
+  mrp: number;
+  gstPercent: number;
+  source: 'Manual' | 'Excel';
+}
+
+export interface PrescriptionMedicineRow {
+  inventoryId: string;
+  formType: 'Tablet' | 'Syrup' | 'Capsule' | 'Inhaler' | 'Injection' | 'Drops' | 'Ointment';
+  drugName: string;
+  strength: string;
+  durationDays: number;
+  dietPreference: 'Before food' | 'After food';
+  dosage: {
+    morning: string;
+    afternoon: string;
+    evening: string;
+    night: string;
+  };
+  specialOrders: string;
+  totalUnits: number;
+}
+
+export interface EPrescription {
+  id: string;
+  visitId: string;
+  patientMrn: string;
+  doctorId: string;
+  referredBy: string;
+  complaints: string;
+  clinicalFindings: string;
+  diagnosis: string;
+  notes: string;
+  proceduresConducted: string;
+  surgicalIntervention: boolean;
+  items: PrescriptionMedicineRow[];
+  labTestsRequested: string[];
+  labTestMode: 'Grouped' | 'Individual';
+  advice: string;
+  followUpDate: string;
+  createdAt: string;
+}
+
+export interface LabTestParameter {
+  name: string;
+  unit: string;
+  refRange: string;
+}
+
+export interface LabTestCatalogItem {
+  id: string;
+  name: string;
+  mode: 'Grouped' | 'Individual';
+  parameters: LabTestParameter[];
+}
+
+export interface LabResultRow {
+  parameter: string;
+  value: string;
+  flag: 'Normal' | 'Low' | 'High' | 'Borderline';
+  refRange: string;
+  unit: string;
+}
+
+export interface LabReport {
+  id: string;
+  prescriptionId: string;
+  visitId: string;
+  patientMrn: string;
+  barcode: string;
+  referredByDoctor: string;
+  sampleCollectedTime: string;
+  reportedTime: string;
+  printedTime: string;
+  instrumentName: string;
+  labName: string;
+  labAddress: string;
+  labPhone: string;
+  testMode: 'Grouped' | 'Individual';
+  testName: string;
+  results: LabResultRow[];
+  interpretations: string;
+  mltName: string;
+  doctorName: string;
+  status: 'Requested' | 'Sample_Collected' | 'Reported' | 'Printed';
+}
+
+export interface BillLineItem {
+  inventoryId: string;
+  batchNo: string;
+  productName: string;
+  brandName: string;
+  category: string;
+  units: string;
+  perUnitPrice: number;
+  prescribedCount?: number;
+  billableCount: number;
+  mrp: number;
+  discount: number;
+  gstPercent: number;
+  amount: number;
+}
+
+export interface BillRecord {
+  saleId: string;
+  billType: 'E-Prescription' | 'Proprietary';
+  prescriptionId?: string;
+  patientMrn?: string;
+  patientName?: string;
+  items: BillLineItem[];
+  previousBalance: number;
+  totalAmount: number;
+  paymentMode: 'Cash' | 'UPI';
+  createdAt: string;
+}
+
+export interface AlertDialogue {
+  id: string;
+  type: 'Warning' | 'Alert';
+  title: string;
+  message: string;
+  roleColor: Role;
+  pageLink?: PageId;
+  timestamp: string;
+  acknowledged: boolean;
+}
