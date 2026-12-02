@@ -1,6 +1,7 @@
 import React from 'react';
 import { Layout } from './components/Layout';
 import { EopdProvider, useEopd } from './context/EopdContext';
+import { PAGE_ROUTES, PUBLIC_PAGES, ROLE_META, isPageAllowedForRole } from './data/rbac';
 import {
   ApprovalPendingPage,
   ClinicProfilePage,
@@ -22,7 +23,7 @@ import { AdminDashboardPage, StaffProfilePage, StaffSignupPage } from './pages/S
 import { PageId } from './types/eopd';
 
 const PageRouter: React.FC = () => {
-  const { currentPage } = useEopd();
+  const { loggedInUser, currentRole, currentPage, navigate } = useEopd();
 
   const renderPage = (page: PageId): React.ReactNode => {
     switch (page) {
@@ -79,7 +80,39 @@ const PageRouter: React.FC = () => {
     }
   };
 
-  return <Layout>{renderPage(currentPage)}</Layout>;
+  // Auth Gate: unauthenticated users only access public login/registration pages
+  if (!loggedInUser) {
+    const publicPage = PUBLIC_PAGES.includes(currentPage) ? currentPage : 'Signup_Login';
+    return <Layout>{renderPage(publicPage)}</Layout>;
+  }
+
+  // Logged-in users visiting /login go to their role's home page
+  const effectivePage = currentPage === 'Signup_Login' ? ROLE_META[currentRole].defaultPage : currentPage;
+
+  // Role Route Guard: block pages not granted to this role
+  if (!isPageAllowedForRole(currentRole, effectivePage)) {
+    return (
+      <Layout>
+        <div className="card" style={{ maxWidth: 560, margin: '24px auto' }}>
+          <span className="badge flow-badge-ALERT" style={{ marginBottom: 10 }}>
+            403 · Access Restricted
+          </span>
+          <h2 style={{ margin: '0 0 8px', fontSize: 18 }}>Page Not Available for {ROLE_META[currentRole].label}</h2>
+          <p style={{ margin: '0 0 14px', fontSize: 13.5, color: 'var(--text-secondary)' }}>
+            The route <code>{PAGE_ROUTES[effectivePage]}</code> ({effectivePage.replace(/_/g, ' ')}) is restricted under your current role permissions.
+          </p>
+          <button
+            className="btn btn-primary"
+            onClick={() => navigate(ROLE_META[currentRole].defaultPage)}
+          >
+            Go to {ROLE_META[currentRole].shortLabel} Home
+          </button>
+        </div>
+      </Layout>
+    );
+  }
+
+  return <Layout>{renderPage(effectivePage)}</Layout>;
 };
 
 export function App() {

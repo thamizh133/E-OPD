@@ -139,7 +139,7 @@ export const BillingPage: React.FC = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div className="card" style={{ borderTop: '5px solid #e1d5e7' }}>
+      <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>Pharmacy & Billing (Drug Delivery · MRP-Inclusive GST)</h2>

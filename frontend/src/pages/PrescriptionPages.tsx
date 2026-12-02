@@ -102,7 +102,7 @@ export const EPrescriptionGenerationPage: React.FC = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div className="card" style={{ borderTop: '5px solid #CCFF99' }}>
+      <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>E-Prescription Generation (Doctor)</h2>
@@ -120,7 +120,7 @@ export const EPrescriptionGenerationPage: React.FC = () => {
         )}
 
         {/* Prefetched Header Strip */}
-        <div className="card" style={{ background: 'var(--flow-doctor-soft)', marginBottom: 14, fontSize: 12.5 }}>
+        <div className="card" style={{ background: 'var(--bg-muted)', marginBottom: 14, fontSize: 12.5 }}>
           <div className="form-grid">
             <div className="field">
               <label>Select Active Visit</label>
@@ -360,7 +360,7 @@ export const EPrescriptionGenerationPage: React.FC = () => {
           </div>
 
           {/* Lab Test Request Branch (Page 3 Diamond) */}
-          <div className="card" style={{ background: 'var(--flow-lab-soft)' }}>
+          <div className="card" style={{ background: 'var(--bg-muted)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
               <strong style={{ fontSize: 13.5 }}>Lab Test Requests (Triggers Notification to Lab Technician)</strong>
               <select

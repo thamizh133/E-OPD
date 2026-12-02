@@ -53,7 +53,7 @@ export const LabReportEntryPage: React.FC = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div className="card" style={{ borderTop: '5px solid #ffe6cc' }}>
+      <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>Lab Requests, Sample Collection & Barcode Generation</h2>
@@ -84,7 +84,7 @@ export const LabReportEntryPage: React.FC = () => {
                 return (
                   <tr
                     key={rep.id}
-                    style={{ background: rep.id === selectedLabReportId ? 'var(--flow-lab-soft)' : undefined }}
+                    style={{ background: rep.id === selectedLabReportId ? 'var(--bg-muted)' : undefined }}
                   >
                     <td>
                       <Barcode value={rep.barcode} />
@@ -146,7 +146,7 @@ export const LabReportEntryPage: React.FC = () => {
       </div>
 
       {/* User can CRUD Tests (Grouped / Individual) */}
-      <div className="card" style={{ borderTop: '5px solid #99FFFF' }}>
+      <div className="card">
         <strong style={{ fontSize: 15, display: 'block', marginBottom: 10 }}>
           Lab Tests Catalog (`User can CRUD Tests` — Grouped / Individual)
         </strong>
@@ -273,7 +273,7 @@ export const LabReportCreatePage: React.FC = () => {
   };
 
   return (
-    <div className="card" style={{ borderTop: '5px solid #ffe6cc' }}>
+    <div className="card">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
         <div>
           <h2 style={{ margin: 0, fontSize: 18 }}>Lab Report Create Page — {draft.testName}</h2>

@@ -47,7 +47,7 @@ export const NewPatientSignupPage: React.FC = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div className="card" style={{ borderTop: '5px solid #FFFF66' }}>
+      <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>Patient New Entry (New Registration)</h2>
@@ -227,7 +227,7 @@ export const ExistingPatientDetailsPage: React.FC = () => {
 
   return (
     <div className="split-grid">
-      <div className="card" style={{ borderTop: '5px solid #FFFF66' }}>
+      <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8, flexWrap: 'wrap' }}>
           <h2 style={{ margin: 0, fontSize: 17 }}>Existing Patient Details (Search MRN / Name)</h2>
           <button className="btn btn-sm flow-badge-NURSE" onClick={() => navigate('New_Patient_Signup_page')}>
@@ -260,7 +260,7 @@ export const ExistingPatientDetailsPage: React.FC = () => {
               {filtered.map((p) => (
                 <tr
                   key={p.mrn}
-                  style={{ background: p.mrn === activePatient?.mrn ? 'var(--flow-nurse-soft)' : undefined }}
+                  style={{ background: p.mrn === activePatient?.mrn ? 'var(--bg-muted)' : undefined }}
                 >
                   <td style={{ fontFamily: 'monospace', fontWeight: 700 }}>{p.mrn}</td>
                   <td>
@@ -288,7 +288,7 @@ export const ExistingPatientDetailsPage: React.FC = () => {
         </div>
       </div>
 
-      <div className="card" style={{ borderTop: '5px solid #CCFF99' }}>
+      <div className="card">
         {activePatient ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -409,7 +409,7 @@ export const PatientVitalsPage: React.FC = () => {
   };
 
   return (
-    <div className="card" style={{ maxWidth: 820, borderTop: '5px solid #FFFF66' }}>
+    <div className="card" style={{ maxWidth: 820 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
         <div>
           <h2 style={{ margin: 0, fontSize: 18 }}>Patient Vitals & Complaints (Visit Entry)</h2>
@@ -523,7 +523,7 @@ export const PatientTriagePage: React.FC = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div className="card" style={{ borderTop: '5px solid #99FFFF' }}>
+      <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>Patient Triage & Waiting Lists (Step 2)</h2>
@@ -545,11 +545,6 @@ export const PatientTriagePage: React.FC = () => {
             <div
               key={v.id}
               className="card"
-              style={{
-                borderLeft: `6px solid ${
-                  v.triagePriority === 'Urgent' ? '#FF0000' : v.triagePriority === 'Priority' ? '#e3c800' : '#5a9e1a'
-                }`,
-              }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
                 <div>

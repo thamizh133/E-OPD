@@ -94,24 +94,24 @@ export const AdminDashboardPage: React.FC = () => {
 
       {/* KPI Row */}
       <div className="kpi-grid">
-        <div className="kpi-card" style={{ borderLeftColor: '#caaa00' }}>
+        <div className="kpi-card">
           <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>Patients & Visits</span>
           <strong style={{ fontSize: 24 }}>{patients.length} / {visits.length}</strong>
           <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Registered Patients / Clinic Visits</span>
         </div>
-        <div className="kpi-card" style={{ borderLeftColor: '#5a9e1a' }}>
+        <div className="kpi-card">
           <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>E-Prescriptions</span>
           <strong style={{ fontSize: 24 }}>{prescriptions.length}</strong>
           <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{labReports.length} Lab Reports</span>
         </div>
-        <div className="kpi-card" style={{ borderLeftColor: '#0e9aa7' }}>
+        <div className="kpi-card">
           <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>Team & Inventory</span>
           <strong style={{ fontSize: 24 }}>{staff.length} / {inventory.length}</strong>
           <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{pendingStaffCount} Pending Verification</span>
         </div>
-        <div className="kpi-card" style={{ borderLeftColor: '#FF0000' }}>
+        <div className="kpi-card">
           <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>Warnings & Alerts</span>
-          <strong style={{ fontSize: 24, color: '#dc2626' }}>{alerts.filter((a) => !a.acknowledged).length}</strong>
+          <strong style={{ fontSize: 24 }}>{alerts.filter((a) => !a.acknowledged).length}</strong>
           <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{lowStockCount} Low Stock Alerts</span>
         </div>
       </div>
@@ -342,7 +342,7 @@ interface StaffRolePageProps {
 }
 
 export const StaffSignupPage: React.FC<StaffRolePageProps> = ({ targetRole, profilePage }) => {
-  const { upsertStaff, navigate } = useEopd();
+  const { loggedInUser, upsertStaff, navigate } = useEopd();
   const isDoctor = targetRole === 'DOCTOR';
   const meta = ROLE_META[targetRole];
 
@@ -389,7 +389,7 @@ export const StaffSignupPage: React.FC<StaffRolePageProps> = ({ targetRole, prof
   };
 
   return (
-    <div className="card" style={{ maxWidth: 760, borderTop: `5px solid ${meta.colorHex}` }}>
+    <div className="card" style={{ maxWidth: 760 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
         <div>
           <h2 style={{ margin: 0, fontSize: 18 }}>{meta.label} Registration</h2>
@@ -473,9 +473,11 @@ export const StaffSignupPage: React.FC<StaffRolePageProps> = ({ targetRole, prof
           <button type="submit" className="btn btn-primary">
             Register {meta.shortLabel} → Pending Verification
           </button>
-          <button type="button" className="btn" onClick={() => navigate(profilePage)}>
-            View {meta.shortLabel} Profiles
-          </button>
+          {loggedInUser && (
+            <button type="button" className="btn" onClick={() => navigate(profilePage)}>
+              View {meta.shortLabel} Profiles
+            </button>
+          )}
         </div>
       </form>
     </div>
@@ -496,7 +498,7 @@ export const StaffProfilePage: React.FC<{
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <div className="card" style={{ borderTop: `5px solid ${meta.colorHex}` }}>
+      <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>{meta.label} Profiles</h2>
@@ -575,7 +577,7 @@ export const StaffProfilePage: React.FC<{
       </div>
 
       {editing && (
-        <div className="card" style={{ borderLeft: `5px solid ${meta.colorHex}` }}>
+        <div className="card">
           <strong style={{ display: 'block', marginBottom: 10 }}>Edit {editing.name}</strong>
           <div className="form-grid">
             <div className="field">

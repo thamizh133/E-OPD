@@ -118,7 +118,7 @@ export const InventoryPage: React.FC = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div className="card" style={{ borderTop: '5px solid #99FFFF' }}>
+      <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>Inventory Registration & Dynamic Forms</h2>
@@ -143,7 +143,7 @@ export const InventoryPage: React.FC = () => {
       </div>
 
       {formOpen && canAdd && (
-        <form onSubmit={handleSave} className="card" style={{ borderLeft: '5px solid #0e9aa7' }}>
+        <form onSubmit={handleSave} className="card">
           <strong style={{ display: 'block', marginBottom: 12 }}>Create Inventory Item (Dynamic Form)</strong>
           <div className="form-grid">
             <div className="field">

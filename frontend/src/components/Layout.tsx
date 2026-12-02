@@ -25,80 +25,91 @@ import {
   X,
 } from './Icons';
 import { useEopd } from '../context/EopdContext';
-import { ROLE_META } from '../data/rbac';
-import { PageId, Role } from '../types/eopd';
+import { PAGE_ROUTES, ROLE_META, isPageAllowedForRole } from '../data/rbac';
+import { PageId } from '../types/eopd';
 import { SlideDrawer } from './SlideDrawer';
+
+interface NavItem {
+  id: PageId;
+  label: string;
+  icon: React.ReactNode;
+}
 
 interface NavGroup {
   title: string;
-  items: {
-    id: PageId;
-    label: string;
-    icon: React.ReactNode;
-    accentColor: string;
-  }[];
+  items: NavItem[];
 }
 
 const NAV_GROUPS: NavGroup[] = [
   {
-    title: 'Auth & Clinic Setup',
+    title: 'Admin & Clinic',
     items: [
-      { id: 'Signup_Login', label: 'Signup / Login', icon: <LogIn size={15} />, accentColor: '#99FFFF' },
-      { id: 'Clinic_Registration_Form', label: 'Clinic Registration', icon: <Building2 size={15} />, accentColor: '#99FFFF' },
-      { id: 'Approval_Pending_Page', label: 'Approval & Consent', icon: <ClipboardCheck size={15} />, accentColor: '#e3c800' },
-      { id: 'Clinic_Profile_Page', label: 'Clinic Profile', icon: <Building2 size={15} />, accentColor: '#99FFFF' },
-      { id: 'Admin_Dashboard_Page', label: 'Admin Dashboard', icon: <LayoutDashboard size={15} />, accentColor: '#99FFFF' },
-      { id: 'Settings_Page', label: 'Settings', icon: <Settings size={15} />, accentColor: '#99FFFF' },
+      { id: 'Admin_Dashboard_Page', label: 'Admin Dashboard', icon: <LayoutDashboard size={15} /> },
+      { id: 'Approval_Pending_Page', label: 'Approval & Consent', icon: <ClipboardCheck size={15} /> },
+      { id: 'Clinic_Registration_Form', label: 'Clinic Registration', icon: <Building2 size={15} /> },
+      { id: 'Clinic_Profile_Page', label: 'Clinic Profile', icon: <Building2 size={15} /> },
+      { id: 'Settings_Page', label: 'Settings', icon: <Settings size={15} /> },
     ],
   },
   {
     title: 'Staff Onboarding & Profiles',
     items: [
-      { id: 'Doctor_Signup_page', label: 'Doctor Signup', icon: <UserPlus size={15} />, accentColor: '#CCFF99' },
-      { id: 'Doctor_Profile_Page', label: 'Doctor Profile', icon: <Stethoscope size={15} />, accentColor: '#CCFF99' },
-      { id: 'Nurse/Staff_Signup_page', label: 'Nurse / Staff Signup', icon: <UserPlus size={15} />, accentColor: '#FFFF66' },
-      { id: 'Nurse_Profile_Page', label: 'Nurse Profile', icon: <UserCheck size={15} />, accentColor: '#FFFF66' },
-      { id: 'Lab_Technician_Signup_page', label: 'Lab Tech Signup', icon: <UserPlus size={15} />, accentColor: '#ffe6cc' },
-      { id: 'Lab_Technician_Profile_Page', label: 'Lab Tech Profile', icon: <FlaskConical size={15} />, accentColor: '#ffe6cc' },
-      { id: 'Pharmacist_Signup_page', label: 'Pharmacist Signup', icon: <UserPlus size={15} />, accentColor: '#e1d5e7' },
-      { id: 'Pharmacist_Profile_Page', label: 'Pharmacist Profile', icon: <Pill size={15} />, accentColor: '#e1d5e7' },
+      { id: 'Doctor_Signup_page', label: 'Doctor Signup', icon: <UserPlus size={15} /> },
+      { id: 'Doctor_Profile_Page', label: 'Doctor Profile', icon: <Stethoscope size={15} /> },
+      { id: 'Nurse/Staff_Signup_page', label: 'Nurse / Staff Signup', icon: <UserPlus size={15} /> },
+      { id: 'Nurse_Profile_Page', label: 'Nurse Profile', icon: <UserCheck size={15} /> },
+      { id: 'Lab_Technician_Signup_page', label: 'Lab Tech Signup', icon: <UserPlus size={15} /> },
+      { id: 'Lab_Technician_Profile_Page', label: 'Lab Tech Profile', icon: <FlaskConical size={15} /> },
+      { id: 'Pharmacist_Signup_page', label: 'Pharmacist Signup', icon: <UserPlus size={15} /> },
+      { id: 'Pharmacist_Profile_Page', label: 'Pharmacist Profile', icon: <Pill size={15} /> },
     ],
   },
   {
-    title: 'Patient Story (Nurse & Doctor)',
+    title: 'Patient Story',
     items: [
-      { id: 'New_Patient_Signup_page', label: 'New Patient Entry', icon: <UserPlus size={15} />, accentColor: '#FFFF66' },
-      { id: 'Existing_Patient_Details_page', label: 'Patient Details & Search', icon: <Users size={15} />, accentColor: '#FFFF66' },
-      { id: 'Patient_Vitals_page', label: 'Vitals & Complaints', icon: <HeartPulse size={15} />, accentColor: '#FFFF66' },
-      { id: 'Patient_Triage_page', label: 'Triage & Waiting List', icon: <Activity size={15} />, accentColor: '#99FFFF' },
+      { id: 'New_Patient_Signup_page', label: 'New Patient Entry', icon: <UserPlus size={15} /> },
+      { id: 'Existing_Patient_Details_page', label: 'Patient Details', icon: <Users size={15} /> },
+      { id: 'Patient_Vitals_page', label: 'Vitals & Complaints', icon: <HeartPulse size={15} /> },
+      { id: 'Patient_Triage_page', label: 'Triage & Waiting List', icon: <Activity size={15} /> },
     ],
   },
   {
-    title: 'E-Prescription (Doctor)',
+    title: 'E-Prescription',
     items: [
-      { id: 'E_Prescription_Generation', label: 'Generate E-Rx', icon: <FileText size={15} />, accentColor: '#CCFF99' },
-      { id: 'E_Prescription_View', label: 'E-Prescription View', icon: <FileText size={15} />, accentColor: '#CCFF99' },
+      { id: 'E_Prescription_Generation', label: 'Generate E-Rx', icon: <FileText size={15} /> },
+      { id: 'E_Prescription_View', label: 'E-Prescription View', icon: <FileText size={15} /> },
     ],
   },
   {
-    title: 'Lab Reports (Lab Tech)',
+    title: 'Lab Reports',
     items: [
-      { id: 'Lab_Report_Entry_Page', label: 'Lab Requests & Sample', icon: <FlaskConical size={15} />, accentColor: '#ffe6cc' },
-      { id: 'Lab_Report_Create_Page', label: 'Create Lab Report', icon: <FlaskConical size={15} />, accentColor: '#ffe6cc' },
-      { id: 'Lab_Report_Print_Page', label: 'Print Lab Report', icon: <FileText size={15} />, accentColor: '#ffe6cc' },
+      { id: 'Lab_Report_Entry_Page', label: 'Lab Requests & Sample', icon: <FlaskConical size={15} /> },
+      { id: 'Lab_Report_Create_Page', label: 'Create Lab Report', icon: <FlaskConical size={15} /> },
+      { id: 'Lab_Report_Print_Page', label: 'Print Lab Report', icon: <FileText size={15} /> },
     ],
   },
   {
     title: 'Inventory & Pharmacy',
     items: [
-      { id: 'Inventory_Page', label: 'Inventory & Excel Fetch', icon: <Package size={15} />, accentColor: '#99FFFF' },
-      { id: 'Billing_Page', label: 'Pharmacy & Billing', icon: <Receipt size={15} />, accentColor: '#e1d5e7' },
+      { id: 'Inventory_Page', label: 'Inventory', icon: <Package size={15} /> },
+      { id: 'Billing_Page', label: 'Pharmacy & Billing', icon: <Receipt size={15} /> },
     ],
   },
 ];
 
+const PUBLIC_NAV_ITEMS: { id: PageId; label: string }[] = [
+  { id: 'Signup_Login', label: 'Login' },
+  { id: 'Clinic_Registration_Form', label: 'Clinic Registration' },
+  { id: 'Approval_Pending_Page', label: 'Approval & Consent' },
+  { id: 'Doctor_Signup_page', label: 'Doctor Signup' },
+  { id: 'Nurse/Staff_Signup_page', label: 'Nurse Signup' },
+  { id: 'Lab_Technician_Signup_page', label: 'Lab Signup' },
+  { id: 'Pharmacist_Signup_page', label: 'Pharmacist Signup' },
+];
+
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const {
+    loggedInUser,
     currentRole,
     currentPage,
     clinic,
@@ -108,7 +119,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     globalSearch,
     setGlobalSearch,
     navigate,
-    switchRole,
+    logoutUser,
     syncFromOpenEmr,
     acknowledgeAlert,
   } = useEopd();
@@ -118,27 +129,56 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
   const unackCount = alerts.filter((a) => !a.acknowledged).length;
 
+  // Unauthenticated Layout
+  if (!loggedInUser) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-app)' }}>
+        <header className="topbar">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <strong style={{ fontSize: 16 }}>E-OPD</strong>
+            <span className="badge">OpenEMR</span>
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{PAGE_ROUTES[currentPage]}</span>
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {PUBLIC_NAV_ITEMS.map((item) => (
+              <button
+                key={item.id}
+                onClick={() => navigate(item.id)}
+                className={`btn btn-sm ${currentPage === item.id ? 'btn-primary' : ''}`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </header>
+        <div className="page-scroll">
+          <main className="page-content" style={{ maxWidth: 960 }}>
+            {children}
+          </main>
+        </div>
+      </div>
+    );
+  }
+
+  const roleGroups = NAV_GROUPS.map((g) => ({
+    ...g,
+    items: g.items.filter((item) => isPageAllowedForRole(currentRole, item.id)),
+  })).filter((g) => g.items.length > 0);
+
+  const roleFlatItems = roleGroups.flatMap((g) => g.items).slice(0, 5);
+  const roleMeta = ROLE_META[currentRole];
+
   return (
     <div className="app-shell">
-      {/* Sidebar */}
+      {/* Independent Scrollable Left Sidebar */}
       <aside className={`sidebar ${mobileMenuOpen ? 'mobile-open' : ''}`}>
         <div className="sidebar-brand">
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span
-                style={{
-                  width: 10,
-                  height: 10,
-                  borderRadius: '50%',
-                  background: ROLE_META[currentRole].colorHex,
-                  display: 'inline-block',
-                }}
-              />
-              <span style={{ fontWeight: 800, fontSize: 15, letterSpacing: '-0.01em' }}>
-                E-OPD
-              </span>
+              <span style={{ fontWeight: 800, fontSize: 15, letterSpacing: '-0.01em' }}>E-OPD</span>
+              <span className="badge">{roleMeta.shortLabel}</span>
             </div>
-            <div style={{ fontSize: 11, color: '#94a3b8', display: 'flex', alignItems: 'center', gap: 4, marginTop: 3 }}>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4, marginTop: 4 }}>
               <Database size={11} /> {openemr.connected ? 'OpenEMR API Live' : 'OpenEMR · Local Mode'}
             </div>
           </div>
@@ -150,7 +190,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         </div>
 
         <nav className="sidebar-nav">
-          {NAV_GROUPS.map((group) => (
+          {roleGroups.map((group) => (
             <div key={group.title}>
               <div className="sidebar-group-title">{group.title}</div>
               {group.items.map((item) => {
@@ -159,26 +199,13 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                   <button
                     key={item.id}
                     className={`sidebar-item ${isActive ? 'active' : ''}`}
-                    style={isActive ? { backgroundColor: item.accentColor } : undefined}
                     onClick={() => {
                       navigate(item.id);
                       setMobileMenuOpen(false);
                     }}
                   >
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      {item.icon}
-                      <span>{item.label}</span>
-                    </span>
-                    <span
-                      style={{
-                        width: 7,
-                        height: 7,
-                        borderRadius: '50%',
-                        backgroundColor: item.accentColor,
-                        border: '1px solid rgba(15,23,42,0.35)',
-                        flexShrink: 0,
-                      }}
-                    />
+                    {item.icon}
+                    <span>{item.label}</span>
                   </button>
                 );
               })}
@@ -187,7 +214,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         </nav>
       </aside>
 
-      {/* Main Content */}
+      {/* Main Column: Fixed Top Navbar + Independent Scrollable Content */}
       <div className="main-area">
         <header className="topbar">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -202,30 +229,27 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <span style={{ fontWeight: 700, fontSize: 14 }}>{clinic.establishmentName}</span>
-                <button
-                  type="button"
-                  className="badge"
-                  onClick={() => navigate('Approval_Pending_Page')}
-                  title="Clinic approval status — click to open Approval & Consent"
-                  style={{
-                    cursor: 'pointer',
-                    border: 'none',
-                    ...(clinic.approvalStatus === 'Approved'
-                      ? { backgroundColor: '#CCFF99', color: '#1e293b' }
-                      : { backgroundColor: '#e3c800', color: '#1e293b' }),
-                  }}
-                >
-                  Clinic: {clinic.approvalStatus}
-                </button>
+                {currentRole === 'ADMIN' ? (
+                  <button
+                    type="button"
+                    className="badge"
+                    onClick={() => navigate('Approval_Pending_Page')}
+                    style={{ cursor: 'pointer' }}
+                    title="Clinic approval status — click to open Approval & Consent"
+                  >
+                    Clinic: {clinic.approvalStatus}
+                  </button>
+                ) : (
+                  <span className="badge">Clinic: {clinic.approvalStatus}</span>
+                )}
               </div>
               <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                {currentPage.replace(/_/g, ' ')}
+                {currentPage.replace(/_/g, ' ')} · <code>{PAGE_ROUTES[currentPage]}</code>
               </div>
             </div>
           </div>
 
-          {/* Search Bar (MemoTrack style) */}
-          <div style={{ position: 'relative', flex: '1 1 220px', maxWidth: 340 }}>
+          <div style={{ position: 'relative', flex: '1 1 200px', maxWidth: 320 }}>
             <Search
               size={14}
               style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#64748b' }}
@@ -238,46 +262,30 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               style={{
                 width: '100%',
                 padding: '7px 10px 7px 30px',
-                borderRadius: 999,
+                borderRadius: 6,
                 border: '1px solid var(--border-strong)',
                 fontSize: 13,
-                background: 'var(--bg-muted)',
+                background: 'var(--bg-app)',
               }}
             />
           </div>
 
-          {/* Role Switcher + Warning/Alert Dialogues Button */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            {(Object.keys(ROLE_META) as Role[]).map((r) => {
-              const meta = ROLE_META[r];
-              const selected = currentRole === r;
-              return (
-                <button
-                  key={r}
-                  onClick={() => switchRole(r, false)}
-                  className="btn btn-sm"
-                  style={{
-                    backgroundColor: selected ? meta.colorHex : '#ffffff',
-                    borderColor: selected ? meta.borderHex : 'var(--border-strong)',
-                    fontWeight: selected ? 800 : 600,
-                    boxShadow: selected ? `0 0 0 2px ${meta.borderHex}33` : 'none',
-                  }}
-                  title={`Switch active role to ${meta.label}`}
-                >
-                  {meta.shortLabel}
-                </button>
-              );
-            })}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span className="badge" style={{ padding: '5px 10px' }}>
+              {loggedInUser.name} ({roleMeta.shortLabel})
+            </span>
 
-            <button
-              className={`btn btn-sm ${openemr.connected ? 'flow-badge-DOCTOR' : 'flow-badge-PENDING'}`}
-              disabled={syncing}
-              onClick={() => (openemr.connected ? syncFromOpenEmr().catch(() => navigate('Settings_Page')) : navigate('Settings_Page'))}
-              title={openemr.connected ? 'Sync Patients, Facilities & Drugs from OpenEMR' : 'Connect to OpenEMR Backend'}
-            >
-              <Database size={13} />
-              <span>{syncing ? 'Syncing...' : openemr.connected ? 'OpenEMR Live' : 'Connect OpenEMR'}</span>
-            </button>
+            {currentRole === 'ADMIN' && (
+              <button
+                className="btn btn-sm"
+                disabled={syncing}
+                onClick={() => (openemr.connected ? syncFromOpenEmr().catch(() => navigate('Settings_Page')) : navigate('Settings_Page'))}
+                title={openemr.connected ? 'Sync from OpenEMR' : 'Connect to OpenEMR Backend'}
+              >
+                <Database size={13} />
+                <span>{syncing ? 'Syncing...' : openemr.connected ? 'OpenEMR Live' : 'Connect OpenEMR'}</span>
+              </button>
+            )}
 
             <button
               className="btn btn-sm btn-danger"
@@ -287,52 +295,35 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               <Bell size={14} />
               <span>Alerts ({unackCount})</span>
             </button>
+
+            <button className="btn btn-sm" onClick={logoutUser} title="Logout">
+              <LogIn size={13} /> Logout
+            </button>
           </div>
         </header>
 
-        <main className="page-content">{children}</main>
+        <div className="page-scroll">
+          <main className="page-content">{children}</main>
+        </div>
       </div>
 
-      {/* Mobile Bottom Nav (MemoTrack style) */}
+      {/* Role-Scoped Mobile Bottom Nav */}
       <nav className="mobile-bottom-nav">
-        <button
-          className={`mobile-nav-btn ${currentPage === 'Admin_Dashboard_Page' ? 'active' : ''}`}
-          onClick={() => navigate('Admin_Dashboard_Page')}
-        >
-          <LayoutDashboard size={17} />
-          <span>Home</span>
-        </button>
-        <button
-          className={`mobile-nav-btn ${currentPage === 'Existing_Patient_Details_page' ? 'active' : ''}`}
-          onClick={() => navigate('Existing_Patient_Details_page')}
-        >
-          <Users size={17} />
-          <span>Patients</span>
-        </button>
-        <button
-          className={`mobile-nav-btn ${currentPage === 'Patient_Triage_page' ? 'active' : ''}`}
-          onClick={() => navigate('Patient_Triage_page')}
-        >
-          <Activity size={17} />
-          <span>Triage</span>
-        </button>
-        <button
-          className={`mobile-nav-btn ${currentPage === 'E_Prescription_Generation' ? 'active' : ''}`}
-          onClick={() => navigate('E_Prescription_Generation')}
-        >
-          <FileText size={17} />
-          <span>E-Rx</span>
-        </button>
-        <button
-          className={`mobile-nav-btn ${currentPage === 'Billing_Page' ? 'active' : ''}`}
-          onClick={() => navigate('Billing_Page')}
-        >
-          <Receipt size={17} />
-          <span>Billing</span>
-        </button>
+        {roleFlatItems.map((item) => (
+          <button
+            key={item.id}
+            className={`mobile-nav-btn ${currentPage === item.id ? 'active' : ''}`}
+            onClick={() => navigate(item.id)}
+          >
+            {item.icon}
+            <span style={{ maxWidth: 68, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {item.label}
+            </span>
+          </button>
+        ))}
       </nav>
 
-      {/* Warning & Alert Dialogues Slide Drawer (Flowchart Page 2 Red Blocks) */}
+      {/* Warning & Alert Dialogues Slide Drawer */}
       <SlideDrawer
         open={alertDrawerOpen}
         title="Warning & Alert Dialogues"
@@ -347,23 +338,18 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             <div
               key={al.id}
               className="card"
-              style={{
-                borderLeft: `5px solid ${al.acknowledged ? '#94a3b8' : '#FF0000'}`,
-                opacity: al.acknowledged ? 0.65 : 1,
-              }}
+              style={{ opacity: al.acknowledged ? 0.65 : 1 }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                 <span className="badge flow-badge-ALERT">
                   <AlertTriangle size={11} /> {al.type}
                 </span>
-                <span className={`badge ${ROLE_META[al.roleColor].badgeClass}`}>
-                  {ROLE_META[al.roleColor].shortLabel}
-                </span>
+                <span className="badge">{ROLE_META[al.roleColor].shortLabel}</span>
               </div>
               <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 4 }}>{al.title}</div>
               <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 10 }}>{al.message}</div>
               <div style={{ display: 'flex', gap: 8 }}>
-                {al.pageLink && (
+                {al.pageLink && isPageAllowedForRole(currentRole, al.pageLink) && (
                   <button
                     className="btn btn-sm btn-primary"
                     onClick={() => {

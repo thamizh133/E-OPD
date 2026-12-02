@@ -62,7 +62,7 @@ export const OpenEmrConnectionCard: React.FC = () => {
   };
 
   return (
-    <div className="card" style={{ borderTop: '5px solid #0e9aa7' }}>
+    <div className="card">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
         <div>
           <h3 style={{ margin: 0, fontSize: 16, display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -146,29 +146,52 @@ export const OpenEmrConnectionCard: React.FC = () => {
 };
 
 export const SignupLoginPage: React.FC = () => {
-  const { staff, switchRole, navigate } = useEopd();
-  const [username, setUsername] = useState('');
+  const { staff, loginUser, navigate } = useEopd();
+  const [username, setUsername] = useState('admin');
   const [selectedRole, setSelectedRole] = useState<Role>('ADMIN');
   const [msg, setMsg] = useState('');
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
-    if (selectedRole !== 'ADMIN') {
-      const matched = staff.find(
-        (s) => s.role === selectedRole && (!username || s.loginUsername === username || s.name.toLowerCase().includes(username.toLowerCase()))
-      );
-      if (matched && (!matched.verified || !matched.consentSigned)) {
-        setMsg('Account is pending Admin verification & individual consent. Navigating to Approval Pending Page.');
-        navigate('Approval_Pending_Page');
-        return;
-      }
+    setMsg('');
+    if (selectedRole === 'ADMIN') {
+      loginUser({
+        role: 'ADMIN',
+        name: username.trim() || 'Clinic Admin',
+        username: username.trim() || 'admin',
+      });
+      return;
     }
-    switchRole(selectedRole, true);
+
+    const q = username.trim().toLowerCase();
+    const roleStaff = staff.filter((s) => s.role === selectedRole);
+    const matched = roleStaff.find(
+      (s) => !q || (s.loginUsername || '').toLowerCase() === q || s.name.toLowerCase().includes(q)
+    );
+
+    if (!matched) {
+      setMsg(
+        `No ${ROLE_META[selectedRole].label} registered yet matching "${username || 'any'}". Register on ${ROLE_META[selectedRole].label} Signup first.`
+      );
+      return;
+    }
+    if (!matched.verified || !matched.consentSigned) {
+      setMsg('Account is pending Admin verification & individual consent. Redirecting to Approval Pending Page.');
+      navigate('Approval_Pending_Page');
+      return;
+    }
+    loginUser({
+      role: matched.role,
+      name: matched.name,
+      username: matched.loginUsername || matched.name,
+    });
   };
+
+  const verifiedStaff = staff.filter((s) => s.verified && s.consentSigned);
 
   return (
     <div style={{ maxWidth: 680, margin: '12px auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div className="card" style={{ borderTop: '5px solid #99FFFF' }}>
+      <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
           <div>
             <h2 style={{ margin: 0, fontSize: 20 }}>E-OPD · App Signup / Login</h2>
@@ -188,11 +211,7 @@ export const SignupLoginPage: React.FC = () => {
                   type="button"
                   key={r}
                   onClick={() => setSelectedRole(r)}
-                  className="btn btn-sm"
-                  style={{
-                    backgroundColor: selectedRole === r ? ROLE_META[r].colorHex : '#ffffff',
-                    borderColor: selectedRole === r ? ROLE_META[r].borderHex : 'var(--border-strong)',
-                  }}
+                  className={`btn btn-sm ${selectedRole === r ? 'btn-primary' : ''}`}
                 >
                   {ROLE_META[r].label}
                 </button>
@@ -228,7 +247,6 @@ export const SignupLoginPage: React.FC = () => {
             <button
               type="button"
               className="btn"
-              style={{ backgroundColor: '#e3c800', borderColor: '#B09500' }}
               onClick={() => navigate('Clinic_Registration_Form')}
             >
               <Building2 size={15} /> New Clinic / Self Registration →
@@ -238,7 +256,32 @@ export const SignupLoginPage: React.FC = () => {
       </div>
 
       <div className="card">
-        <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8 }}>Quick Team Signups (from Flowchart)</div>
+        <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8 }}>Verified Accounts (1-Click Sign In)</div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+          <button
+            className="btn btn-sm flow-badge-ADMIN"
+            onClick={() => loginUser({ role: 'ADMIN', name: 'Clinic Admin', username: 'admin' })}
+          >
+            Admin (admin)
+          </button>
+          {verifiedStaff.map((s) => (
+            <button
+              key={s.id}
+              className={`btn btn-sm ${ROLE_META[s.role].badgeClass}`}
+              onClick={() =>
+                loginUser({
+                  role: s.role,
+                  name: s.name,
+                  username: s.loginUsername || s.name,
+                })
+              }
+            >
+              {s.name} ({ROLE_META[s.role].shortLabel})
+            </button>
+          ))}
+        </div>
+
+        <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8 }}>Staff Signups (Separate Pages)</div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button className="btn btn-sm flow-badge-DOCTOR" onClick={() => navigate('Doctor_Signup_page')}>
             Doctor Signup
@@ -261,7 +304,7 @@ export const SignupLoginPage: React.FC = () => {
 };
 
 export const ClinicRegistrationPage: React.FC = () => {
-  const { clinic, saveClinic, navigate } = useEopd();
+  const { loggedInUser, clinic, saveClinic, navigate } = useEopd();
   const [form, setForm] = useState<ClinicRegistration>(clinic);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -271,7 +314,7 @@ export const ClinicRegistrationPage: React.FC = () => {
   };
 
   return (
-    <div className="card" style={{ borderTop: '5px solid #99FFFF' }}>
+    <div className="card">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
         <div>
           <h2 style={{ margin: 0, fontSize: 18 }}>New Clinic Details Form (13 Onboarding Attributes)</h2>
@@ -422,9 +465,11 @@ export const ClinicRegistrationPage: React.FC = () => {
           <button type="submit" className="btn btn-primary">
             Submit Clinic Form → Approval Pending
           </button>
-          <button type="button" className="btn" onClick={() => navigate('Clinic_Profile_Page')}>
-            View Clinic Profile
-          </button>
+          {loggedInUser && (
+            <button type="button" className="btn" onClick={() => navigate('Clinic_Profile_Page')}>
+              View Clinic Profile
+            </button>
+          )}
         </div>
       </form>
     </div>
@@ -432,12 +477,13 @@ export const ClinicRegistrationPage: React.FC = () => {
 };
 
 export const ApprovalPendingPage: React.FC = () => {
-  const { currentRole, clinic, staff, approveClinic, verifyAndCreateCredentials, signStaffConsent, navigate } = useEopd();
+  const { loggedInUser, currentRole, clinic, staff, approveClinic, verifyAndCreateCredentials, signStaffConsent, navigate } = useEopd();
   const [usernames, setUsernames] = useState<Record<string, string>>({});
+  const isAdminSession = Boolean(loggedInUser && currentRole === 'ADMIN');
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div className="card" style={{ borderLeft: '6px solid #e3c800' }}>
+      <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>Form Approval Pending, Credentials & Consent</h2>
@@ -452,7 +498,7 @@ export const ApprovalPendingPage: React.FC = () => {
           <span>
             <strong>{clinic.establishmentName}</strong> ({clinic.establishmentRegNumber}) · DIN: {clinic.pharmacyDIN} · GSTIN: {clinic.gstin}
           </span>
-          {clinic.approvalStatus === 'Pending' && currentRole === 'ADMIN' && (
+          {clinic.approvalStatus === 'Pending' && isAdminSession && (
             <button
               className="btn btn-sm btn-primary"
               onClick={() => {
@@ -518,7 +564,7 @@ export const ApprovalPendingPage: React.FC = () => {
                         />
                         <button
                           className="btn btn-sm btn-primary"
-                          disabled={currentRole !== 'ADMIN'}
+                          disabled={!isAdminSession}
                           onClick={() =>
                             verifyAndCreateCredentials(
                               m.id,
@@ -555,7 +601,7 @@ export const ApprovalPendingPage: React.FC = () => {
 export const ClinicProfilePage: React.FC = () => {
   const { clinic, navigate } = useEopd();
   return (
-    <div className="card" style={{ borderTop: '5px solid #99FFFF' }}>
+    <div className="card">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
         <div>
           <h2 style={{ margin: 0, fontSize: 18 }}>{clinic.establishmentName}</h2>
@@ -568,26 +614,26 @@ export const ClinicProfilePage: React.FC = () => {
         </button>
       </div>
       <div className="kpi-grid">
-        <div className="kpi-card" style={{ borderLeftColor: '#0e9aa7' }}>
+        <div className="kpi-card">
           <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Pharmacy DIN / GSTIN</span>
           <strong>{clinic.pharmacyDIN}</strong>
           <span style={{ fontSize: 12 }}>{clinic.gstin}</span>
         </div>
-        <div className="kpi-card" style={{ borderLeftColor: '#5a9e1a' }}>
+        <div className="kpi-card">
           <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Facilities & Beds</span>
           <strong>{clinic.bedCount} Beds</strong>
           <span style={{ fontSize: 12 }}>
             Pharmacy: {clinic.hasPharmacy ? 'Yes' : 'No'} · Lab: {clinic.hasLab ? 'Yes' : 'No'}
           </span>
         </div>
-        <div className="kpi-card" style={{ borderLeftColor: '#caaa00' }}>
+        <div className="kpi-card">
           <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Staff Allocation</span>
           <strong>{clinic.doctorCount} Doctors</strong>
           <span style={{ fontSize: 12 }}>
             {clinic.staffCounts.nurses} Nurses · {clinic.staffCounts.labTechs} Lab · {clinic.staffCounts.pharmacists} Pharm
           </span>
         </div>
-        <div className="kpi-card" style={{ borderLeftColor: '#9673a6' }}>
+        <div className="kpi-card">
           <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Bio-Waste Disposal</span>
           <strong>{clinic.bioWasteOpted ? 'Opted' : 'Not Opted'}</strong>
           <span style={{ fontSize: 12 }}>{clinic.disposalFacilitatorName || '-'}</span>
@@ -605,7 +651,7 @@ export const SettingsPage: React.FC = () => {
     <div style={{ maxWidth: 780, display: 'flex', flexDirection: 'column', gap: 16 }}>
       <OpenEmrConnectionCard />
 
-      <div className="card" style={{ borderTop: '5px solid #99FFFF' }}>
+      <div className="card">
         <h2 style={{ margin: '0 0 12px', fontSize: 18 }}>Settings Page</h2>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div className="field">
