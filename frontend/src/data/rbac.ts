@@ -68,6 +68,119 @@ export const ROLE_META: Record<
 };
 
 /**
+ * Separate URL path for each of the 25 pages from `Pages List`
+ */
+export const PAGE_ROUTES: Record<PageId, string> = {
+  Signup_Login: '/login',
+  Clinic_Registration_Form: '/clinic-registration',
+  Approval_Pending_Page: '/approval-pending',
+  Clinic_Profile_Page: '/clinic-profile',
+  Inventory_Page: '/inventory',
+  Settings_Page: '/settings',
+  Admin_Dashboard_Page: '/admin-dashboard',
+  Doctor_Signup_page: '/signup/doctor',
+  'Nurse/Staff_Signup_page': '/signup/nurse',
+  New_Patient_Signup_page: '/patients/new',
+  Existing_Patient_Details_page: '/patients',
+  Patient_Vitals_page: '/vitals',
+  Patient_Triage_page: '/triage',
+  Pharmacist_Signup_page: '/signup/pharmacist',
+  Lab_Technician_Signup_page: '/signup/lab-tech',
+  Doctor_Profile_Page: '/profile/doctor',
+  Nurse_Profile_Page: '/profile/nurse',
+  Lab_Technician_Profile_Page: '/profile/lab-tech',
+  Pharmacist_Profile_Page: '/profile/pharmacist',
+  E_Prescription_Generation: '/e-prescription/generate',
+  E_Prescription_View: '/e-prescription/view',
+  Billing_Page: '/billing',
+  Lab_Report_Entry_Page: '/lab/entry',
+  Lab_Report_Create_Page: '/lab/create',
+  Lab_Report_Print_Page: '/lab/print',
+};
+
+export function resolvePageFromPath(pathname: string): PageId {
+  const clean = pathname.replace(/\/+$/, '') || '/login';
+  const entry = (Object.entries(PAGE_ROUTES) as [PageId, string][]).find(([, route]) => route === clean);
+  return entry ? entry[0] : 'Signup_Login';
+}
+
+export const PUBLIC_PAGES: PageId[] = [
+  'Signup_Login',
+  'Clinic_Registration_Form',
+  'Approval_Pending_Page',
+  'Doctor_Signup_page',
+  'Nurse/Staff_Signup_page',
+  'Lab_Technician_Signup_page',
+  'Pharmacist_Signup_page',
+];
+
+/**
+ * Strict MemoTrack-style Role-Based Page Access (aligned to Flowchart Page 2 & Page 3)
+ */
+export const ROLE_ALLOWED_PAGES: Record<Role, PageId[]> = {
+  ADMIN: [
+    'Admin_Dashboard_Page',
+    'Approval_Pending_Page',
+    'Clinic_Registration_Form',
+    'Clinic_Profile_Page',
+    'Settings_Page',
+    'Doctor_Signup_page',
+    'Doctor_Profile_Page',
+    'Nurse/Staff_Signup_page',
+    'Nurse_Profile_Page',
+    'Lab_Technician_Signup_page',
+    'Lab_Technician_Profile_Page',
+    'Pharmacist_Signup_page',
+    'Pharmacist_Profile_Page',
+    'Existing_Patient_Details_page',
+    'Inventory_Page',
+  ],
+  DOCTOR: [
+    'Patient_Triage_page',
+    'Existing_Patient_Details_page',
+    'New_Patient_Signup_page',
+    'Patient_Vitals_page',
+    'E_Prescription_Generation',
+    'E_Prescription_View',
+    'Lab_Report_Entry_Page',
+    'Lab_Report_Print_Page',
+    'Inventory_Page',
+    'Doctor_Profile_Page',
+    'Clinic_Profile_Page',
+  ],
+  NURSE: [
+    'New_Patient_Signup_page',
+    'Existing_Patient_Details_page',
+    'Patient_Vitals_page',
+    'Patient_Triage_page',
+    'E_Prescription_View',
+    'Lab_Report_Print_Page',
+    'Nurse_Profile_Page',
+    'Clinic_Profile_Page',
+  ],
+  LAB_TECH: [
+    'Lab_Report_Entry_Page',
+    'Lab_Report_Create_Page',
+    'Lab_Report_Print_Page',
+    'E_Prescription_View',
+    'Inventory_Page',
+    'Lab_Technician_Profile_Page',
+    'Clinic_Profile_Page',
+  ],
+  PHARMACIST: [
+    'Billing_Page',
+    'Inventory_Page',
+    'E_Prescription_View',
+    'Pharmacist_Profile_Page',
+    'Clinic_Profile_Page',
+  ],
+};
+
+export function isPageAllowedForRole(role: Role, page: PageId): boolean {
+  return ROLE_ALLOWED_PAGES[role].includes(page);
+}
+
+/**
  * Exact CRUD / CRU / READ permissions from Page 2 (`Workflow`) of E_OPD_ATTRIBUTES_FLOWCHART.drawio
  */
 export const RBAC_MATRIX: Record<Role, Record<ResourceKey, CrudAccess>> = {
@@ -113,7 +226,7 @@ export const RBAC_MATRIX: Record<Role, Record<ResourceKey, CrudAccess>> = {
     patient_profile: 'READ',
     patient_vitals: 'NONE',
     patient_triage: 'NONE',
-    e_prescription: 'READ', // READ lab test request
+    e_prescription: 'READ',
     lab_tests_catalog: 'CRUD',
     lab_report: 'CRU',
     inventory: 'READ',
@@ -125,7 +238,7 @@ export const RBAC_MATRIX: Record<Role, Record<ResourceKey, CrudAccess>> = {
     patient_profile: 'READ',
     patient_vitals: 'NONE',
     patient_triage: 'NONE',
-    e_prescription: 'READ', // READ ONLY for billing
+    e_prescription: 'READ',
     lab_tests_catalog: 'NONE',
     lab_report: 'NONE',
     inventory: 'CRU',

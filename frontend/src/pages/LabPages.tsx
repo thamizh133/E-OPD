@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FlaskConical, Plus, Printer, Trash2 } from '../components/Icons';
+import { Edit3, FlaskConical, Plus, Printer, Trash2 } from '../components/Icons';
 import { useEopd } from '../context/EopdContext';
 import { canCreate, canDelete } from '../data/rbac';
 import { Barcode } from '../components/Barcode';
@@ -23,23 +23,32 @@ export const LabReportEntryPage: React.FC = () => {
   const canCrudCatalog = canCreate(currentRole, 'lab_tests_catalog');
   const canDelCatalog = canDelete(currentRole, 'lab_tests_catalog');
 
+  const [editingTestId, setEditingTestId] = useState<string | null>(null);
   const [newTestName, setNewTestName] = useState('');
   const [newTestMode, setNewTestMode] = useState<'Grouped' | 'Individual'>('Individual');
   const [newParamName, setNewParamName] = useState('');
   const [newParamUnit, setNewParamUnit] = useState('');
   const [newParamRef, setNewParamRef] = useState('');
 
-  const handleAddTest = (e: React.FormEvent) => {
+  const handleSaveTest = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canCrudCatalog || !newTestName) return;
+    const existing = editingTestId ? labCatalog.find((t) => t.id === editingTestId) : undefined;
+    const restParams = existing ? existing.parameters.slice(1) : [];
     upsertLabCatalogItem({
-      id: `TST-${Date.now().toString().slice(-4)}`,
+      id: editingTestId || `TST-${Date.now().toString().slice(-4)}`,
       name: newTestName,
       mode: newTestMode,
-      parameters: [{ name: newParamName || newTestName, unit: newParamUnit || '-', refRange: newParamRef || '-' }],
+      parameters: [
+        { name: newParamName || newTestName, unit: newParamUnit || '-', refRange: newParamRef || '-' },
+        ...restParams,
+      ],
     });
+    setEditingTestId(null);
     setNewTestName('');
     setNewParamName('');
+    setNewParamUnit('');
+    setNewParamRef('');
   };
 
   return (
@@ -143,13 +152,13 @@ export const LabReportEntryPage: React.FC = () => {
         </strong>
 
         {canCrudCatalog && (
-          <form onSubmit={handleAddTest} className="form-grid" style={{ marginBottom: 14, alignItems: 'end' }}>
+          <form onSubmit={handleSaveTest} className="form-grid" style={{ marginBottom: 14, alignItems: 'end' }}>
             <div className="field">
               <label>Test Name</label>
               <input required value={newTestName} onChange={(e) => setNewTestName(e.target.value)} placeholder="e.g. Thyroid Profile" />
             </div>
             <div className="field">
-              <label>Mode</label>
+              <label>Mode (Grouped / Individual)</label>
               <select value={newTestMode} onChange={(e) => setNewTestMode(e.target.value as 'Grouped' | 'Individual')}>
                 <option value="Grouped">Grouped Tests</option>
                 <option value="Individual">Individual Tests</option>
@@ -166,9 +175,26 @@ export const LabReportEntryPage: React.FC = () => {
                 <input value={newParamRef} onChange={(e) => setNewParamRef(e.target.value)} placeholder="0.4 - 4.0" />
               </div>
             </div>
-            <button type="submit" className="btn btn-sm btn-primary">
-              <Plus size={13} /> Add Test
-            </button>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button type="submit" className="btn btn-sm btn-primary">
+                <Plus size={13} /> {editingTestId ? 'Update Test' : 'Add Test'}
+              </button>
+              {editingTestId && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => {
+                    setEditingTestId(null);
+                    setNewTestName('');
+                    setNewParamName('');
+                    setNewParamUnit('');
+                    setNewParamRef('');
+                  }}
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
           </form>
         )}
 
@@ -179,6 +205,23 @@ export const LabReportEntryPage: React.FC = () => {
                 <strong>{t.name}</strong>
                 <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
                   <span className="badge flow-badge-LAB_TECH">{t.mode}</span>
+                  {canCrudCatalog && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      style={{ padding: '2px 5px' }}
+                      onClick={() => {
+                        setEditingTestId(t.id);
+                        setNewTestName(t.name);
+                        setNewTestMode(t.mode);
+                        setNewParamName(t.parameters[0]?.name || '');
+                        setNewParamUnit(t.parameters[0]?.unit || '');
+                        setNewParamRef(t.parameters[0]?.refRange || '');
+                      }}
+                    >
+                      <Edit3 size={11} />
+                    </button>
+                  )}
                   {canDelCatalog && (
                     <button className="btn btn-sm" style={{ padding: '2px 5px' }} onClick={() => deleteLabCatalogItem(t.id)}>
                       <Trash2 size={11} />
@@ -374,7 +417,7 @@ export const LabReportPrintPage: React.FC = () => {
           })}
         </select>
 
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button
             className="btn btn-sm btn-primary"
             onClick={() => {
@@ -383,6 +426,9 @@ export const LabReportPrintPage: React.FC = () => {
             }}
           >
             <Printer size={14} /> Print Lab Report
+          </button>
+          <button className="btn btn-sm flow-badge-DOCTOR" onClick={() => navigate('E_Prescription_Generation')}>
+            Return to Doctor Review
           </button>
           <button className="btn btn-sm flow-badge-PHARMACIST" onClick={() => navigate('Billing_Page')}>
             Proceed to Pharmacy / Billing →

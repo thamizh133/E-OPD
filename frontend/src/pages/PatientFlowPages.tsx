@@ -3,6 +3,7 @@ import { Activity, AlertTriangle, ArrowRight, HeartPulse, Plus, Search, Stethosc
 import { useEopd } from '../context/EopdContext';
 import { canCreate, canEdit } from '../data/rbac';
 import { DEFAULT_DISEASE_HISTORY_TEMPLATE } from '../data/seed';
+import { computeBmi } from '../utils/clinical';
 import { DiseaseHistoryEntry, Patient, VisitEntry } from '../types/eopd';
 
 export const NewPatientSignupPage: React.FC = () => {
@@ -18,10 +19,12 @@ export const NewPatientSignupPage: React.FC = () => {
   const [heightCm, setHeightCm] = useState(165);
   const [weightKg, setWeightKg] = useState(65);
   const [differentlyAbled, setDifferentlyAbled] = useState(false);
+  const [allergies, setAllergies] = useState('');
   const [history, setHistory] = useState<DiseaseHistoryEntry[]>(() =>
     DEFAULT_DISEASE_HISTORY_TEMPLATE.map((d) => ({ ...d }))
   );
   const [createdMrn, setCreatedMrn] = useState('');
+  const bmiInfo = computeBmi(weightKg, heightCm);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,6 +39,7 @@ export const NewPatientSignupPage: React.FC = () => {
       heightCm,
       weightKg,
       differentlyAbled,
+      allergies,
       diseaseHistory: history,
     });
     setCreatedMrn(pt.mrn);
@@ -105,6 +109,21 @@ export const NewPatientSignupPage: React.FC = () => {
                 <option value="yes">Yes</option>
               </select>
             </div>
+            <div className="field">
+              <label>Known Drug Allergies (comma-separated, synced to OpenEMR)</label>
+              <input
+                disabled={!allowed}
+                value={allergies}
+                onChange={(e) => setAllergies(e.target.value)}
+                placeholder="e.g. Penicillin, Sulfa, Iodine (or leave blank)"
+              />
+            </div>
+            <div className="field">
+              <label>Calculated BMI (ICMR/Asia-Pacific)</label>
+              <div style={{ padding: '8px 10px', borderRadius: 8, background: 'var(--bg-muted)', border: '1px solid var(--border-subtle)', fontSize: 13 }}>
+                <strong>{bmiInfo.bmi} kg/m²</strong> ({bmiInfo.category})
+              </div>
+            </div>
           </div>
 
           <div>
@@ -164,6 +183,13 @@ export const NewPatientSignupPage: React.FC = () => {
                 <span className="badge flow-badge-DOCTOR" style={{ padding: '7px 12px' }}>
                   Generated MRN: {createdMrn}
                 </span>
+                <button
+                  type="button"
+                  className="btn flow-badge-NURSE"
+                  onClick={() => navigate('Existing_Patient_Details_page')}
+                >
+                  Patient Details Page
+                </button>
                 <button
                   type="button"
                   className="btn flow-badge-NURSE"
@@ -279,6 +305,15 @@ export const ExistingPatientDetailsPage: React.FC = () => {
               <div>Address: {activePatient.address}</div>
               <div>Gov ID: {activePatient.govIdOptional || 'Not provided'}</div>
               <div>Differently Abled: <b>{activePatient.differentlyAbled ? 'Yes' : 'No'}</b></div>
+              <div>
+                BMI: <b>{computeBmi(activePatient.weightKg, activePatient.heightCm).bmi} kg/m²</b> (
+                {computeBmi(activePatient.weightKg, activePatient.heightCm).category})
+              </div>
+              {activePatient.allergies && (
+                <div style={{ marginTop: 4 }}>
+                  <span className="badge flow-badge-ALERT">Allergies: {activePatient.allergies}</span>
+                </div>
+              )}
             </div>
 
             {editable && (
@@ -349,6 +384,7 @@ export const PatientVitalsPage: React.FC = () => {
   const [heightCm, setHeightCm] = useState(pt?.heightCm ?? 168);
   const [complaints, setComplaints] = useState('');
   const [doctorId, setDoctorId] = useState(doctors[0]?.id ?? 'DOC-01');
+  const visitBmi = computeBmi(weightKg, heightCm);
 
   const isAbnormal = tempF >= 100.4 || spo2 < 94 || pr > 110 || Number(bp.split('/')[0] || 0) >= 145;
 
@@ -440,6 +476,12 @@ export const PatientVitalsPage: React.FC = () => {
           <div className="field">
             <label>Height (cm)</label>
             <input type="number" disabled={!allowed} value={heightCm} onChange={(e) => setHeightCm(Number(e.target.value))} />
+          </div>
+          <div className="field">
+            <label>Calculated BMI</label>
+            <div style={{ padding: '8px 10px', borderRadius: 8, background: 'var(--bg-muted)', border: '1px solid var(--border-subtle)', fontSize: 13 }}>
+              <strong>{visitBmi.bmi} kg/m²</strong> ({visitBmi.category})
+            </div>
           </div>
         </div>
 

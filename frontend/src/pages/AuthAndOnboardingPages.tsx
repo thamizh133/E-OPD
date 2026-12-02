@@ -5,7 +5,7 @@ import { ROLE_META, canEdit } from '../data/rbac';
 import { ClinicRegistration, Role } from '../types/eopd';
 
 export const OpenEmrConnectionCard: React.FC = () => {
-  const { openemr, syncing, registerOAuthClient, connectOpenEmr, disconnectOpenEmr, syncFromOpenEmr } = useEopd();
+  const { openemr, syncing, checkOpenEmrServer, registerOAuthClient, connectOpenEmr, disconnectOpenEmr, syncFromOpenEmr } = useEopd();
   const [site, setSite] = useState(openemr.site || 'default');
   const [username, setUsername] = useState(openemr.username || 'admin');
   const [password, setPassword] = useState('pass');
@@ -13,6 +13,17 @@ export const OpenEmrConnectionCard: React.FC = () => {
   const [clientSecret, setClientSecret] = useState(openemr.clientSecret || '');
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+
+  const handleTest = async () => {
+    setErrorMsg('');
+    setStatusMsg('');
+    try {
+      const info = await checkOpenEmrServer(site);
+      setStatusMsg(`OpenEMR Docker reachable (${info.scopesCount} OAuth2 scopes advertised).`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    }
+  };
 
   const handleRegister = async () => {
     setErrorMsg('');
@@ -44,7 +55,7 @@ export const OpenEmrConnectionCard: React.FC = () => {
     setStatusMsg('');
     try {
       const res = await syncFromOpenEmr();
-      setStatusMsg(`Synced ${res.patientsSynced} patients and ${res.drugsSynced} drugs from OpenEMR.`);
+      setStatusMsg(`Synced ${res.patientsSynced} patients, ${res.encountersSynced} encounters & ${res.drugsSynced} drugs from OpenEMR.`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
     }
@@ -103,6 +114,9 @@ export const OpenEmrConnectionCard: React.FC = () => {
         )}
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-sm" onClick={handleTest}>
+            Test OpenEMR Server
+          </button>
           <button type="button" className="btn btn-sm flow-badge-FORMS" onClick={handleRegister}>
             1. Register OAuth2 Client
           </button>
@@ -143,8 +157,8 @@ export const SignupLoginPage: React.FC = () => {
       const matched = staff.find(
         (s) => s.role === selectedRole && (!username || s.loginUsername === username || s.name.toLowerCase().includes(username.toLowerCase()))
       );
-      if (matched && !matched.verified) {
-        setMsg('Account is pending Admin verification & consent. Navigating to Approval Pending Page.');
+      if (matched && (!matched.verified || !matched.consentSigned)) {
+        setMsg('Account is pending Admin verification & individual consent. Navigating to Approval Pending Page.');
         navigate('Approval_Pending_Page');
         return;
       }

@@ -1,0 +1,80 @@
+================================================================================
+BACKEND CHANGES REQUIRED FOR PRODUCTION & INDIAN HOSPITAL COMPLIANCE
+Target Codebase: OpenEMR 8.5.0 (D:\openemr-8.5.0 / openemr/openemr:latest)
+Companion Option: oe-module-eopd (PHP Module) OR Companion eopd-api (FastAPI/Node)
+================================================================================
+
+1. PERSISTENT DATABASE TABLES (MISSING FROM OPENEMR 8.5.0 REST API)
+--------------------------------------------------------------------------------
+OpenEMR 8.5.0 already stores:
+  - facility, patient_data, form_encounter, form_vitals, users, lists (medical_problem, allergy, medication, surgery), drugs (read-only), prescriptions (GET/POST/DELETE).
+
+The following tables/endpoints must be added on the backend so data does NOT live only in browser localStorage:
+  [ ] clinics_eopd
+      - Stores the 13 clinic onboarding attributes missing from `facility`:
+        registration_type (Self/Clinic), establishment_reg_number, facility_required,
+        bio_waste_opted, disposal_facilitator_name, has_pharmacy, has_lab,
+        staff_counts (nurses, pharmacists, lab_techs, other), doctor_count,
+        pharmacy_din, drug_license_form_20_21, gstin, inventory_mode, bed_count, approval_status.
+  [ ] staff_profiles_eopd & staff_consents
+      - Stores degree/experience certificate files (encrypted disk/S3), Admin verification status,
+        credential issuance status, individual team consent form signatures + timestamps,
+        and Doctor e-prescription service toggle + NMC/State Medical Council reg number.
+  [ ] visits_triage
+      - Stores Visit Stage (Registered -> Vitals_Recorded -> Triaged -> Waiting_List -> Doctor_Visit ->
+        Surgical_Intervention -> Lab_Requested -> Pharmacy_Billing -> Completed),
+        Triage Priority (Normal/Priority/Urgent), and Triage Criteria linked to openemr encounter uuid.
+  [ ] inventory_batches
+      - OpenEMR `GET /api/drug` is READ-ONLY (`rs`). Backend CRUD is needed for:
+        category (Drugs, Surgicals, Lab Items, Equipment & Stationaries, Pads & Cards),
+        sub_category, generic_name, brand_name, batch_no, expiry_date, manufacturer,
+        hsn_code, schedule_type (OTC/H/H1/X), units, per_strip_count, strips_count,
+        stock_quantity, reorder_level, purchase_rate, per_unit_price, mrp, gst_percent,
+        source (Manual/Excel), plus FEFO batch reservation & atomic stock deduction.
+  [ ] lab_tests_catalog & lab_reports_eopd
+      - CRUD for Grouped & Individual Lab Tests with age/sex-based reference ranges.
+      - Lab report workflow: barcode, sample_collected_at, reported_at, printed_at,
+        instrument_name, parameter results + flags, interpretations, MLT/Pathologist sign-off lock.
+  [ ] pharmacy_invoices & schedule_h_register
+      - Indian GST Tax Invoice persistence: sale_id, invoice_type (E-Prescription / Proprietary),
+        patient_mrn, doctor_name, drug_license_no, gstin, batch_no, expiry_date, hsn_code,
+        prescribed_count, billable_count (? QUANTITY CHANGE), mrp, discount, taxable_amount,
+        cgst_amount, sgst_amount, igst_amount, previous_balance, total_amount, payment_mode (Cash/UPI).
+      - Schedule H / H1 / X dispensing register exportable for Drug Inspector audits.
+  [ ] audit_logs
+      - Immutable log of all clinical/billing actions: actor_user_id, actor_role, action,
+        entity_type, entity_id, before_json, after_json, ip_address, created_at.
+
+2. AUTHENTICATION, RBAC & SECURITY CHANGES
+--------------------------------------------------------------------------------
+  [ ] Disable OAuth2 Password Grant in production; switch to OAuth2 Authorization Code + PKCE
+      (or server-side HTTP-only session cookies).
+  [ ] Enforce per-user Role-Based Access Control (ADMIN, DOCTOR, NURSE, LAB_TECH, PHARMACIST)
+      on every backend API endpoint (do not rely on UI checks or client role switching).
+  [ ] Remove hard DELETE on finalized clinical records (prescriptions, vitals, lab reports, bills);
+      implement Void / Amend / Addendum endpoints instead.
+  [ ] Configure HTTPS/TLS with a valid CA / Let's Encrypt certificate via Nginx reverse proxy
+      (remove self-signed certificate and Vite dev proxy in production).
+  [ ] Move DB/admin/OAuth secrets out of docker-compose.yml into .env / Docker secrets;
+      rotate default `admin`/`pass` and `root`/`openemr` credentials.
+
+3. INDIAN MEDICAL REGULATIONS & COMPLIANCE BACKEND REQUIREMENTS
+--------------------------------------------------------------------------------
+  [ ] DPDP Act 2023 & MoHFW EHR Standards:
+      - Encrypt PHI at rest (MariaDB TDE / encrypted volumes) and in transit (TLS 1.2/1.3).
+      - Capture & store patient data privacy consent + withdrawal/erasure workflow.
+  [ ] Drugs & Cosmetics Act / GST Compliance:
+      - Enforce Expiry Date validation (block expired stock billing) & FEFO batch selection.
+      - Enforce Selling Price <= MRP and back-calculate MRP-inclusive CGST + SGST + HSN on server.
+  [ ] NMC E-Prescription & Clinical Establishments Act / BMWM:
+      - Store real Doctor eSign / digital signature verification and Clinic Bio-Waste pickup logs.
+  [ ] ABDM (Ayushman Bharat Digital Mission — optional/recommended):
+      - Integrate ABHA ID / ABHA Address verification, HPR (Doctor) & HFR (Facility) IDs,
+        and NRCeS FHIR R4 Care Context linking.
+
+4. OPERATIONS & RELIABILITY
+--------------------------------------------------------------------------------
+  [ ] Automated daily encrypted MariaDB backups (`databasevolume` + `eopd_db` + uploaded files).
+  [ ] Rate limiting, CORS allowlist restricted to production domain, and healthcheck alerts.
+  [ ] Automated API + E2E integration tests against Docker services before deployment.
+================================================================================

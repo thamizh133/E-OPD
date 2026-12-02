@@ -35,6 +35,9 @@ export const InventoryPage: React.FC = () => {
   const [genericName, setGenericName] = useState('');
   const [brandName, setBrandName] = useState('');
   const [batchNo, setBatchNo] = useState('');
+  const [expiryDate, setExpiryDate] = useState('');
+  const [hsnCode, setHsnCode] = useState('3004');
+  const [scheduleType, setScheduleType] = useState<InventoryItem['scheduleType']>('OTC');
   const [units, setUnits] = useState('Tablets');
   const [perStripCount, setPerStripCount] = useState(10);
   const [stripsCount, setStripsCount] = useState(10);
@@ -60,6 +63,9 @@ export const InventoryPage: React.FC = () => {
       genericName,
       brandName,
       batchNo,
+      expiryDate: expiryDate || undefined,
+      hsnCode: hsnCode || undefined,
+      scheduleType,
       units,
       perStripCount,
       stripsCount,
@@ -73,6 +79,7 @@ export const InventoryPage: React.FC = () => {
     setGenericName('');
     setBrandName('');
     setBatchNo('');
+    setExpiryDate('');
     setFormOpen(false);
   };
 
@@ -175,6 +182,23 @@ export const InventoryPage: React.FC = () => {
               <input required value={batchNo} onChange={(e) => setBatchNo(e.target.value)} />
             </div>
             <div className="field">
+              <label>Expiry Date</label>
+              <input type="date" value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} />
+            </div>
+            <div className="field">
+              <label>HSN Code</label>
+              <input value={hsnCode} onChange={(e) => setHsnCode(e.target.value)} placeholder="3004" />
+            </div>
+            <div className="field">
+              <label>Drug Schedule</label>
+              <select value={scheduleType} onChange={(e) => setScheduleType(e.target.value as InventoryItem['scheduleType'])}>
+                <option value="OTC">OTC / General</option>
+                <option value="H">Schedule H</option>
+                <option value="H1">Schedule H1</option>
+                <option value="X">Schedule X</option>
+              </select>
+            </div>
+            <div className="field">
               <label>Units (Strips, Pack, Numbers)</label>
               <input required value={units} onChange={(e) => setUnits(e.target.value)} />
             </div>
@@ -210,6 +234,12 @@ export const InventoryPage: React.FC = () => {
         </form>
       )}
 
+      {inventory.some((i) => i.stockQuantity <= i.reorderLevel) && (
+        <div className="badge flow-badge-ALERT" style={{ padding: '8px 12px', borderRadius: 8, whiteSpace: 'normal' }}>
+          <AlertTriangle size={14} /> Intent Alerts Automation: {inventory.filter((i) => i.stockQuantity <= i.reorderLevel).length} item(s) at or below reorder threshold.
+        </div>
+      )}
+
       <div className="filter-pills" style={{ marginBottom: 0 }}>
         {(['ALL', 'Drugs', 'Surgicals', 'Lab Items', 'Equipment & Stationaries', 'Pads & Cards'] as const).map((cat) => (
           <button
@@ -229,7 +259,7 @@ export const InventoryPage: React.FC = () => {
               <tr>
                 <th>Item & Brand</th>
                 <th>Category</th>
-                <th>Batch No</th>
+                <th>Batch / Expiry / HSN</th>
                 <th>Stock (Strip × Count)</th>
                 <th>Price / MRP / GST</th>
                 <th>Source / Alert</th>
@@ -239,17 +269,29 @@ export const InventoryPage: React.FC = () => {
             <tbody>
               {filtered.map((item) => {
                 const isLow = item.stockQuantity <= item.reorderLevel;
+                const todayStr = new Date().toISOString().slice(0, 10);
+                const isExpired = Boolean(item.expiryDate && item.expiryDate < todayStr);
                 return (
                   <tr key={item.id}>
                     <td>
                       <div style={{ fontWeight: 700 }}>{item.brandName}</div>
                       <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{item.genericName}</div>
+                      {item.scheduleType && item.scheduleType !== 'OTC' && (
+                        <span className="badge flow-badge-PENDING" style={{ marginTop: 3 }}>
+                          Schedule {item.scheduleType}
+                        </span>
+                      )}
                     </td>
                     <td>
                       <div style={{ fontWeight: 600 }}>{item.category}</div>
                       <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{item.subCategory}</div>
                     </td>
-                    <td style={{ fontFamily: 'monospace' }}>{item.batchNo}</td>
+                    <td>
+                      <div style={{ fontFamily: 'monospace' }}>{item.batchNo}</div>
+                      <div style={{ fontSize: 11.5, color: isExpired ? '#dc2626' : 'var(--text-muted)' }}>
+                        Exp: {item.expiryDate || '-'} {item.hsnCode ? `· HSN ${item.hsnCode}` : ''}
+                      </div>
+                    </td>
                     <td>
                       <strong>{item.stockQuantity}</strong> {item.units}
                       <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
@@ -257,11 +299,14 @@ export const InventoryPage: React.FC = () => {
                       </div>
                     </td>
                     <td>
-                      ₹{item.perUnitPrice} / ₹{item.mrp} · {item.gstPercent}% GST
+                      ₹{item.perUnitPrice} / MRP ₹{item.mrp} · {item.gstPercent}% GST
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                         <span className="badge flow-badge-FORMS">{item.source}</span>
+                        {isExpired && (
+                          <span className="badge flow-badge-ALERT">Expired</span>
+                        )}
                         {isLow && (
                           <span className="badge flow-badge-ALERT">
                             <AlertTriangle size={11} /> Low Stock

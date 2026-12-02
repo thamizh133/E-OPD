@@ -3,6 +3,7 @@ import { Eye, FileText, Plus, Printer, Trash2 } from '../components/Icons';
 import { useEopd } from '../context/EopdContext';
 import { canCreate, canDelete } from '../data/rbac';
 import { Barcode } from '../components/Barcode';
+import { computeBmi } from '../utils/clinical';
 import { PrescriptionMedicineRow } from '../types/eopd';
 
 export const EPrescriptionGenerationPage: React.FC = () => {
@@ -144,10 +145,29 @@ export const EPrescriptionGenerationPage: React.FC = () => {
               <div>{patient?.name} ({patient?.age}y / {patient?.sex}) · {patient?.mrn}</div>
               <div>
                 Temp {visit?.tempF}°F · SpO2 {visit?.spo2}% · PR {visit?.pr} · BP {visit?.bp} · {visit?.weightKg}kg / {visit?.heightCm}cm
+                {visit ? ` · BMI ${computeBmi(visit.weightKg, visit.heightCm).bmi} (${computeBmi(visit.weightKg, visit.heightCm).category})` : ''}
               </div>
+              {patient?.allergies && (
+                <div style={{ marginTop: 4 }}>
+                  <span className="badge flow-badge-ALERT">Allergies: {patient.allergies}</span>
+                </div>
+              )}
             </div>
           </div>
         </div>
+
+        {patient?.allergies &&
+          rows.some((r) =>
+            patient.allergies
+              .toLowerCase()
+              .split(',')
+              .map((a) => a.trim())
+              .some((a) => a && r.drugName.toLowerCase().includes(a))
+          ) && (
+            <div className="badge flow-badge-ALERT" style={{ padding: '8px 12px', borderRadius: 8, marginBottom: 12, whiteSpace: 'normal' }}>
+              Allergy Warning: One or more prescribed drugs match recorded patient allergies ({patient.allergies})!
+            </div>
+          )}
 
         <form onSubmit={handleGenerate} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div className="form-grid">
@@ -451,7 +471,10 @@ export const EPrescriptionViewPage: React.FC = () => {
           </select>
         </div>
 
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          {rx.surgicalIntervention && (
+            <span className="badge flow-badge-ALERT">SURGICAL INTERVENTION</span>
+          )}
           <button className="btn btn-sm btn-primary" onClick={() => window.print()}>
             <Printer size={14} /> Print E-Prescription
           </button>
@@ -494,8 +517,15 @@ export const EPrescriptionViewPage: React.FC = () => {
           </div>
           <div>Address: {patient?.address}</div>
           <div>
-            Weight: {visit?.weightKg} kg, Height: {visit?.heightCm} cm, Temp: {visit?.tempF}°F, PR: {visit?.pr}, BP: {visit?.bp} mmHg, SpO2: {visit?.spo2}%
+            Weight: {visit?.weightKg} kg, Height: {visit?.heightCm} cm
+            {visit ? `, BMI: ${computeBmi(visit.weightKg, visit.heightCm).bmi} kg/m² (${computeBmi(visit.weightKg, visit.heightCm).category})` : ''},
+            Temp: {visit?.tempF}°F, PR: {visit?.pr}, BP: {visit?.bp} mmHg, SpO2: {visit?.spo2}%
           </div>
+          {patient?.allergies && (
+            <div>
+              <strong>Known Drug Allergies:</strong> <span style={{ color: '#dc2626', fontWeight: 700 }}>{patient.allergies}</span>
+            </div>
+          )}
           <div>
             <strong>Known Disease & Medication History:</strong>{' '}
             {patient?.diseaseHistory
@@ -536,7 +566,7 @@ export const EPrescriptionViewPage: React.FC = () => {
             {rx.items.map((item, i) => (
               <tr key={i}>
                 <td>
-                  <strong>{item.formType}</strong> {item.drugName}
+                  <strong>{item.formType}</strong> {item.drugName.toUpperCase()}
                 </td>
                 <td>{item.strength}</td>
                 <td>{item.durationDays} days</td>

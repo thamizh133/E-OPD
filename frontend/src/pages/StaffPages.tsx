@@ -489,7 +489,9 @@ export const StaffProfilePage: React.FC<{
   const { currentRole, staff, upsertStaff, navigate } = useEopd();
   const meta = ROLE_META[targetRole];
   const members = staff.filter((s) => s.role === targetRole);
-  const canModify = currentRole === 'ADMIN' || (currentRole === targetRole && canEdit(currentRole, 'staff_profiles'));
+  const canModify =
+    currentRole === 'ADMIN' ||
+    (currentRole === 'DOCTOR' && targetRole === 'DOCTOR' && canEdit(currentRole, 'staff_profiles'));
   const [editing, setEditing] = useState<StaffMember | null>(null);
 
   return (

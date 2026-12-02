@@ -200,19 +200,26 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               <Menu size={16} />
             </button>
             <div>
-              <div style={{ fontWeight: 700, fontSize: 14 }}>{clinic.establishmentName}</div>
-              <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                {currentPage.replace(/_/g, ' ')} ·{' '}
-                <span
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontWeight: 700, fontSize: 14 }}>{clinic.establishmentName}</span>
+                <button
+                  type="button"
                   className="badge"
-                  style={
-                    clinic.approvalStatus === 'Approved'
+                  onClick={() => navigate('Approval_Pending_Page')}
+                  title="Clinic approval status — click to open Approval & Consent"
+                  style={{
+                    cursor: 'pointer',
+                    border: 'none',
+                    ...(clinic.approvalStatus === 'Approved'
                       ? { backgroundColor: '#CCFF99', color: '#1e293b' }
-                      : { backgroundColor: '#e3c800', color: '#1e293b' }
-                  }
+                      : { backgroundColor: '#e3c800', color: '#1e293b' }),
+                  }}
                 >
-                  {clinic.approvalStatus}
-                </span>
+                  Clinic: {clinic.approvalStatus}
+                </button>
+              </div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                {currentPage.replace(/_/g, ' ')}
               </div>
             </div>
           </div>

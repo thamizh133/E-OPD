@@ -101,6 +101,7 @@ export interface Patient {
   heightCm: number;
   weightKg: number;
   differentlyAbled: boolean;
+  allergies: string;
   diseaseHistory: DiseaseHistoryEntry[];
   createdAt: string;
   openemrUuid?: string;
@@ -150,6 +151,9 @@ export interface InventoryItem {
   genericName: string;
   brandName: string;
   batchNo: string;
+  expiryDate?: string;
+  hsnCode?: string;
+  scheduleType?: 'OTC' | 'H' | 'H1' | 'X';
   units: string;
   perStripCount: number;
   stripsCount: number;
@@ -196,6 +200,7 @@ export interface EPrescription {
   advice: string;
   followUpDate: string;
   createdAt: string;
+  openemrUuid?: string;
 }
 
 export interface LabTestParameter {
@@ -245,6 +250,9 @@ export interface LabReport {
 export interface BillLineItem {
   inventoryId: string;
   batchNo: string;
+  expiryDate?: string;
+  hsnCode?: string;
+  scheduleType?: 'OTC' | 'H' | 'H1' | 'X';
   productName: string;
   brandName: string;
   category: string;
@@ -255,6 +263,9 @@ export interface BillLineItem {
   mrp: number;
   discount: number;
   gstPercent: number;
+  taxableAmount: number;
+  cgstAmount: number;
+  sgstAmount: number;
   amount: number;
 }
 
