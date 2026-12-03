@@ -1,0 +1,428 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" agent="E-OPD Workflow Generator" version="24.7.17" pages="7">
+  <diagram id="sheet_overview" name="0. Overview &amp; Architecture">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1150" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="sheet_overview_v2" value="&lt;b&gt;E-OPD CLINICAL WORKFLOW &amp;amp; OPENEMR ARCHITECTURE (COMPLETE SYSTEM OVERVIEW)&lt;/b&gt;&lt;br/&gt;Read this sheet first for system architecture, role color coding, RBAC permissions, and end-to-end patient journey." style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#0f172a;strokeWidth=1.5;fontSize=14;fontColor=#ffffff;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="1520" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_v3" value="&lt;b&gt;React + TypeScript Frontend&lt;/b&gt;&lt;br/&gt;(Vite :5173)&lt;br/&gt;• 25 Workflow Pages&lt;br/&gt;• HttpOnly Cookie Auth (No localStorage secrets)&lt;br/&gt;• Live DB Sync on Every Action" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=left;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="110" width="320" height="130" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_v4" value="&lt;b&gt;eopd-api Backend (Docker :4000)&lt;/b&gt;&lt;br/&gt;(Node.js + Express + jose)&lt;br/&gt;• Verifies RS256 JWT via OpenEMR JWKS&lt;br/&gt;• Enforces Server-Side RBAC Matrix&lt;br/&gt;• OIDC PKCE (/authorize, /callback) + /login" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ecfeff;strokeColor=#0891b2;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=left;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="460" y="110" width="360" height="130" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_v5" value="&lt;b&gt;OpenEMR 8.5.0 (Docker :8300)&lt;/b&gt;&lt;br/&gt;• OAuth2 / OIDC Identity Provider&lt;br/&gt;• Signs RS256 JWTs (/oauth2/default/jwk)&lt;br/&gt;• Standard REST &amp;amp; FHIR APIs&lt;br/&gt;(Patient, Encounter, Vitals, Facility, Rx)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#16a34a;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=left;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="930" y="110" width="300" height="130" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_v6" value="&lt;b&gt;MariaDB 11.4 (Docker :3306)&lt;/b&gt;&lt;br/&gt;(Internal Network Only)&lt;br/&gt;• OpenEMR tables (users, patient_data)&lt;br/&gt;• 10 E-OPD tables (eopd_clinics, eopd_staff,&lt;br/&gt;eopd_patients, eopd_visits, eopd_inventory,&lt;br/&gt;eopd_lab_catalog, eopd_prescriptions,&lt;br/&gt;eopd_lab_reports, eopd_bills, eopd_alerts)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fefce8;strokeColor=#ca8a04;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=left;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="1310" y="110" width="250" height="130" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_e7" value="HTTPS / HttpOnly JWT Cookie" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_overview_v3" target="sheet_overview_v4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_e8" value="Verify JWKS / Token Exchange" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_overview_v4" target="sheet_overview_v5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_e9" value="SQL Read/Write" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_overview_v4" target="sheet_overview_v6">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_e10" value="OpenEMR Core DB" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_overview_v5" target="sheet_overview_v6">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_v11" value="&lt;b&gt;FLOWCHART COLOR CODING &amp;amp; ROLE LEGEND&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e2e8f0;strokeColor=#64748b;strokeWidth=1.5;fontSize=13;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="270" width="1520" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_v12" value="&lt;b&gt;ADMIN / FORMS / TRIAGE&lt;/b&gt;&lt;br/&gt;Color: #99FFFF&lt;br/&gt;Clinic, Staff Verification,&lt;br/&gt;Inventory, Dashboard" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#99FFFF;strokeColor=#0e9aa7;strokeWidth=1.5;fontSize=11;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="325" width="210" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_v13" value="&lt;b&gt;NURSE / OP STAFF&lt;/b&gt;&lt;br/&gt;Color: #FFFF66&lt;br/&gt;Patient Reg (MRN),&lt;br/&gt;Vitals, Triage Routing" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFF66;strokeColor=#caaa00;strokeWidth=1.5;fontSize=11;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="265" y="325" width="210" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_v14" value="&lt;b&gt;DOCTOR&lt;/b&gt;&lt;br/&gt;Color: #CCFF99&lt;br/&gt;Consultation, Surgical,&lt;br/&gt;E-Prescription (CRUD)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#CCFF99;strokeColor=#5a9e1a;strokeWidth=1.5;fontSize=11;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="490" y="325" width="210" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_v15" value="&lt;b&gt;LAB TECHNICIAN&lt;/b&gt;&lt;br/&gt;Color: #ffe6cc&lt;br/&gt;Sample + Barcode,&lt;br/&gt;Lab Catalog &amp;amp; Reports" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;strokeWidth=1.5;fontSize=11;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="715" y="325" width="210" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_v16" value="&lt;b&gt;PHARMACIST&lt;/b&gt;&lt;br/&gt;Color: #e1d5e7&lt;br/&gt;Inventory (CRU), E-Rx &amp;amp;&lt;br/&gt;Proprietary GST Billing" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;strokeWidth=1.5;fontSize=11;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="940" y="325" width="210" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_v17" value="&lt;b&gt;APPROVAL / CONSENT&lt;/b&gt;&lt;br/&gt;Color: #e3c800&lt;br/&gt;Pending Approval &amp;amp;&lt;br/&gt;Team Consent Forms" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e3c800;strokeColor=#b09500;strokeWidth=1.5;fontSize=11;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="1165" y="325" width="190" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_v18" value="&lt;b&gt;WARNINGS &amp;amp; ALERTS&lt;/b&gt;&lt;br/&gt;Color: #FF0000&lt;br/&gt;Abnormal Vitals, Allergy,&lt;br/&gt;Expired/Low Stock Alerts" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FF0000;strokeColor=#990000;strokeWidth=1.5;fontSize=11;fontColor=#ffffff;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="1370" y="325" width="190" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_v19" value="&lt;b&gt;OVERALL END-TO-END PATIENT CLINICAL WORKFLOW&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e2e8f0;strokeColor=#64748b;strokeWidth=1.5;fontSize=13;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="430" width="1520" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_v20" value="&lt;b&gt;1. Patient Arrival&lt;/b&gt;&lt;br/&gt;Registered?&lt;br/&gt;NO → New Signup (MRN)&lt;br/&gt;YES → Search Details" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFF66;strokeColor=#caaa00;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="500" width="180" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_v21" value="&lt;b&gt;2. Vitals Entry&lt;/b&gt;&lt;br/&gt;Temp, SpO2, PR, BP,&lt;br/&gt;Weight, Height, BMI,&lt;br/&gt;Complaints" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFF66;strokeColor=#caaa00;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="260" y="500" width="190" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_v22" value="&lt;b&gt;3. Triage &amp;amp; Waitlist&lt;/b&gt;&lt;br/&gt;Normal / Priority / Urgent&lt;br/&gt;Auto-Alert if Abnormal&lt;br/&gt;Assign to Doctor" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#99FFFF;strokeColor=#0e9aa7;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="490" y="500" width="190" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_v23" value="&lt;b&gt;4. Doctor Visit&lt;/b&gt;&lt;br/&gt;Review History &amp;amp; Vitals&lt;br/&gt;Surgical Intervention OR&lt;br/&gt;Generate E-Prescription" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#CCFF99;strokeColor=#5a9e1a;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="720" y="500" width="200" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_v24" value="&lt;b&gt;5A. Lab Tech (If Tests Ordered)&lt;/b&gt;&lt;br/&gt;Notification → Sample + Barcode&lt;br/&gt;Test Entry → Print Lab Report" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="970" y="460" width="230" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_v25" value="&lt;b&gt;5B. Pharmacy Billing&lt;/b&gt;&lt;br/&gt;E-Rx (? Qty Change) / Proprietary&lt;br/&gt;GST (CGST+SGST) · Cash / UPI" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="970" y="560" width="230" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_v26" value="&lt;b&gt;6. Drug Delivery &amp;amp; Done&lt;/b&gt;&lt;br/&gt;Atomic Stock Deduction&lt;br/&gt;Low-Stock Intent Alert&lt;br/&gt;Visit Stage = Completed" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#16a34a;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="1260" y="510" width="220" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_e27" value="ADD" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_overview_v20" target="sheet_overview_v21">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_e28" value="Save" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_overview_v21" target="sheet_overview_v22">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_e29" value="SEES DOCTOR" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_overview_v22" target="sheet_overview_v23">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_e30" value="Lab Ordered" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_overview_v23" target="sheet_overview_v24">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_e31" value="No Lab / Direct Rx" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_overview_v23" target="sheet_overview_v25">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_e32" value="Proceed to Billing" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_overview_v24" target="sheet_overview_v25">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_e33" value="Finalize Sale" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_overview_v25" target="sheet_overview_v26">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_overview_v34" value="&lt;b&gt;SERVER-SIDE RBAC PERMISSION MATRIX (Enforced in eopd-api + UI)&lt;/b&gt;&lt;br/&gt;&lt;br/&gt;&#10;    &lt;table border=&quot;1&quot; cellpadding=&quot;6&quot; cellspacing=&quot;0&quot; style=&quot;border-collapse:collapse;width:100%;font-size:11px;&quot;&gt;&#10;      &lt;tr style=&quot;background:#f1f5f9;&quot;&gt;&lt;th&gt;Resource&lt;/th&gt;&lt;th&gt;ADMIN (#99FFFF)&lt;/th&gt;&lt;th&gt;DOCTOR (#CCFF99)&lt;/th&gt;&lt;th&gt;NURSE (#FFFF66)&lt;/th&gt;&lt;th&gt;LAB TECH (#ffe6cc)&lt;/th&gt;&lt;th&gt;PHARMACIST (#e1d5e7)&lt;/th&gt;&lt;/tr&gt;&#10;      &lt;tr&gt;&lt;td&gt;Clinic Profile (13 Attrs)&lt;/td&gt;&lt;td&gt;CRUD&lt;/td&gt;&lt;td&gt;READ&lt;/td&gt;&lt;td&gt;READ&lt;/td&gt;&lt;td&gt;READ&lt;/td&gt;&lt;td&gt;READ&lt;/td&gt;&lt;/tr&gt;&#10;      &lt;tr&gt;&lt;td&gt;Staff Profiles &amp;amp; Consent&lt;/td&gt;&lt;td&gt;CRUD&lt;/td&gt;&lt;td&gt;CRU&lt;/td&gt;&lt;td&gt;READ&lt;/td&gt;&lt;td&gt;READ&lt;/td&gt;&lt;td&gt;READ&lt;/td&gt;&lt;/tr&gt;&#10;      &lt;tr&gt;&lt;td&gt;Patient Profile (MRN)&lt;/td&gt;&lt;td&gt;CRUD&lt;/td&gt;&lt;td&gt;CRUD&lt;/td&gt;&lt;td&gt;CRU&lt;/td&gt;&lt;td&gt;READ&lt;/td&gt;&lt;td&gt;READ&lt;/td&gt;&lt;/tr&gt;&#10;      &lt;tr&gt;&lt;td&gt;Patient Vitals &amp;amp; Triage&lt;/td&gt;&lt;td&gt;READ&lt;/td&gt;&lt;td&gt;CRUD&lt;/td&gt;&lt;td&gt;CRU&lt;/td&gt;&lt;td&gt;NONE&lt;/td&gt;&lt;td&gt;NONE&lt;/td&gt;&lt;/tr&gt;&#10;      &lt;tr&gt;&lt;td&gt;E-Prescription&lt;/td&gt;&lt;td&gt;READ&lt;/td&gt;&lt;td&gt;CRUD&lt;/td&gt;&lt;td&gt;READ&lt;/td&gt;&lt;td&gt;READ&lt;/td&gt;&lt;td&gt;READ&lt;/td&gt;&lt;/tr&gt;&#10;      &lt;tr&gt;&lt;td&gt;Lab Tests Catalog&lt;/td&gt;&lt;td&gt;CRUD&lt;/td&gt;&lt;td&gt;CRUD&lt;/td&gt;&lt;td&gt;NONE&lt;/td&gt;&lt;td&gt;CRUD&lt;/td&gt;&lt;td&gt;NONE&lt;/td&gt;&lt;/tr&gt;&#10;      &lt;tr&gt;&lt;td&gt;Lab Reports &amp;amp; Print&lt;/td&gt;&lt;td&gt;READ&lt;/td&gt;&lt;td&gt;READ (+Order)&lt;/td&gt;&lt;td&gt;READ&lt;/td&gt;&lt;td&gt;CRU&lt;/td&gt;&lt;td&gt;NONE&lt;/td&gt;&lt;/tr&gt;&#10;      &lt;tr&gt;&lt;td&gt;Inventory (5 Categories)&lt;/td&gt;&lt;td&gt;CRUD&lt;/td&gt;&lt;td&gt;READ&lt;/td&gt;&lt;td&gt;READ&lt;/td&gt;&lt;td&gt;READ&lt;/td&gt;&lt;td&gt;CRU&lt;/td&gt;&lt;/tr&gt;&#10;      &lt;tr&gt;&lt;td&gt;Pharmacy Billing (GST/UPI)&lt;/td&gt;&lt;td&gt;READ&lt;/td&gt;&lt;td&gt;NONE&lt;/td&gt;&lt;td&gt;NONE&lt;/td&gt;&lt;td&gt;NONE&lt;/td&gt;&lt;td&gt;CRU&lt;/td&gt;&lt;/tr&gt;&#10;    &lt;/table&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#334155;strokeWidth=1.5;fontSize=11;fontColor=#0f172a;align=left;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="665" width="1520" height="320" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="sheet_admin" name="1. ADMIN Workflow">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1500" pageHeight="1050" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="sheet_admin_v2" value="&lt;b&gt;ADMIN / ENTITY WORKFLOW — Clinic Onboarding, Verification, Credentials, Consent &amp;amp; Inventory&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#99FFFF;strokeColor=#0e9aa7;strokeWidth=1.5;fontSize=14;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="1420" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_admin_v3" value="&lt;b&gt;1. Signup / Login Page&lt;/b&gt;&lt;br/&gt;Authenticate via OpenEMR RS256 JWT&lt;br/&gt;(admin / password or OIDC PKCE)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#0e9aa7;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="60" y="105" width="260" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_admin_v4" value="&lt;b&gt;2. Clinic Registration Form (13 Attributes)&lt;/b&gt;&lt;br/&gt;1. Owner Name &amp;amp; 1.1 Self/Clinic Reg&lt;br/&gt;2. Establishment Name · 3. Reg Number&lt;br/&gt;4. Facility Required · 5. Bio-Waste Opted + Facilitator&lt;br/&gt;6. Has Pharmacy? · 7. Has Lab?&lt;br/&gt;8. Staff Counts (Nurses, Pharm, Lab, Other)&lt;br/&gt;9. Doctor Count + Each Doctor Name&lt;br/&gt;10. Pharmacy DIN · 11. GSTIN&lt;br/&gt;12. App Inventory Mode (Self / Assistance)&lt;br/&gt;13. Number of Beds" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#99FFFF;strokeColor=#0e9aa7;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=left;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="380" y="105" width="360" height="240" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_admin_v5" value="&lt;b&gt;3. Approval Pending Page&lt;/b&gt;&lt;br/&gt;Clinic Status: Pending → Approved&lt;br/&gt;Verify submitted staff certificates&lt;br/&gt;&amp;amp; registration details" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e3c800;strokeColor=#b09500;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="800" y="105" width="290" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_admin_v6" value="&lt;b&gt;4. Credentials &amp;amp; Consent&lt;/b&gt;&lt;br/&gt;• Create &amp;amp; Share Login Credentials&lt;br/&gt;• Open Individual Team Consent Form&lt;br/&gt;• Record Digital Consent Timestamp" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e3c800;strokeColor=#b09500;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="1150" y="105" width="290" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_admin_v7" value="&lt;b&gt;5. Admin Dashboard Page&lt;/b&gt;&lt;br/&gt;• Live KPIs (Patients, Visits, Urgent, Low Stock)&lt;br/&gt;• Patient Story Step Bar &amp;amp; Visit Filters&lt;br/&gt;• Slide-Over Drawer for Quick Visit Routing&lt;br/&gt;• Alerts Drawer (Vitals &amp;amp; Stock Warnings)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#99FFFF;strokeColor=#0e9aa7;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=left;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="60" y="410" width="340" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_admin_v8" value="&lt;b&gt;6. Staff Profiles (VIEW / EDIT)&lt;/b&gt;&lt;br/&gt;• Doctor_Profile_Page&lt;br/&gt;• Nurse_Profile_Page&lt;br/&gt;• Lab_Technician_Profile_Page&lt;br/&gt;• Pharmacist_Profile_Page" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#99FFFF;strokeColor=#0e9aa7;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=left;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="460" y="410" width="340" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_admin_v9" value="&lt;b&gt;7. Inventory Management (CRUD)&lt;/b&gt;&lt;br/&gt;• 5 Categories: Drugs, Surgicals, Lab Items,&lt;br/&gt;  Equipment &amp;amp; Stationaries, Pads &amp;amp; Cards&lt;br/&gt;• Fetch from Excel / CSV&lt;br/&gt;• Intent Alerts Automation (Low Stock)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#99FFFF;strokeColor=#0e9aa7;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=left;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="860" y="410" width="320" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_admin_v10" value="&lt;b&gt;8. Settings &amp;amp; OpenEMR Sync&lt;/b&gt;&lt;br/&gt;• Connect OpenEMR OAuth2&lt;br/&gt;• Sync Patients/Drugs/Facility&lt;br/&gt;• Reload Live Data from DB" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#0e9aa7;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=left;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="1220" y="410" width="220" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_admin_v11" value="&lt;b&gt;Warning / Alert Dialogues (#FF0000)&lt;/b&gt;&lt;br/&gt;Triggered automatically when stockQuantity &amp;lt;= reorderLevel" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FF0000;strokeColor=#990000;strokeWidth=1.5;fontSize=12;fontColor=#ffffff;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="860" y="580" width="320" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_admin_e12" value="New Clinic" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_admin_v3" target="sheet_admin_v4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_admin_e13" value="On Submission" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_admin_v4" target="sheet_admin_v5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_admin_e14" value="Verify &amp;amp; Consent" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_admin_v5" target="sheet_admin_v6">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_admin_e15" value="On Approval" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_admin_v5" target="sheet_admin_v7">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_admin_e16" value="Existing Admin" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_admin_v3" target="sheet_admin_v7">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_admin_e17" value="Manage Staff" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_admin_v7" target="sheet_admin_v8">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_admin_e18" value="CRUD Inventory" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_admin_v7" target="sheet_admin_v9">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_admin_e19" value="Settings" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_admin_v7" target="sheet_admin_v10">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_admin_e20" value="Low Stock" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_admin_v9" target="sheet_admin_v11">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="sheet_nurse" name="2. NURSE Workflow">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1500" pageHeight="1000" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="sheet_nurse_v2" value="&lt;b&gt;NURSE / OP STAFF WORKFLOW — Patient Registration (MRN), Vitals &amp;amp; Triage Routing&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFF66;strokeColor=#caaa00;strokeWidth=1.5;fontSize=14;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="1420" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_nurse_v3" value="&lt;b&gt;1. Nurse Login / Signup&lt;/b&gt;&lt;br/&gt;Login as Nurse (e.g. nurse.ananya)&lt;br/&gt;Access: Patient &amp;amp; Vitals (CRU)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFF66;strokeColor=#caaa00;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="60" y="110" width="230" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_nurse_d4" value="&lt;b&gt;Patient&lt;br/&gt;Registered?&lt;/b&gt;" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;strokeWidth=1.5;fontSize=12;fontStyle=1;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="350" y="105" width="170" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_nurse_v5" value="&lt;b&gt;2A. New Patient Signup Page&lt;/b&gt;&lt;br/&gt;• Auto-generates OpenEHR &lt;b&gt;MRN&lt;/b&gt;&lt;br/&gt;• Name, Age, Sex, Address, Gov ID (Opt), Phone&lt;br/&gt;• Height (cm), Weight (kg), Auto-BMI&lt;br/&gt;• Differently Abled, Known Drug Allergies&lt;br/&gt;• &lt;b&gt;8-Disease &amp;amp; Medication History:&lt;/b&gt;&lt;br/&gt;  Diabetes, Hypertension, Asthma, Lipidemia,&lt;br/&gt;  Cardiac, Neurological, Psychiatry, Any Other" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFF66;strokeColor=#caaa00;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=left;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="590" y="90" width="380" height="210" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_nurse_v6" value="&lt;b&gt;2B. Existing Patient Details&lt;/b&gt;&lt;br/&gt;Search by Name / MRN / Phone&lt;br/&gt;View/Update Patient Profile (CRU)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFF66;strokeColor=#caaa00;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="315" y="250" width="240" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_nurse_v7" value="&lt;b&gt;3. Patient Vitals Page (Visit Entry)&lt;/b&gt;&lt;br/&gt;• Assign to Doctor&lt;br/&gt;• Temp (°F), SpO2 (%), PR (bpm), BP (mmHg)&lt;br/&gt;• Weight (kg), Height (cm), Calculated BMI&lt;br/&gt;• Chief Complaints · Syncs to OpenEMR" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFF66;strokeColor=#caaa00;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=left;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="620" y="360" width="330" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_nurse_v8" value="&lt;b&gt;Abnormal Vitals Alert (#FF0000)&lt;/b&gt;&lt;br/&gt;Temp &amp;gt;= 100.4°F OR SpO2 &amp;lt; 94% OR&lt;br/&gt;PR &amp;gt; 110 OR Systolic BP &amp;gt;= 145&lt;br/&gt;→ Auto-flags Visit as &lt;b&gt;Urgent&lt;/b&gt;!" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FF0000;strokeColor=#990000;strokeWidth=1.5;fontSize=12;fontColor=#ffffff;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="1030" y="370" width="340" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_nurse_v9" value="&lt;b&gt;4. Patient Triage Page (Step 2)&lt;/b&gt;&lt;br/&gt;• Triage Criteria: Normal / Priority / Urgent&lt;br/&gt;• Assign to Doctor Waiting List&lt;br/&gt;• Click &lt;b&gt;SEES DOCTOR → E-Rx&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#99FFFF;strokeColor=#0e9aa7;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=left;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="620" y="530" width="330" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_nurse_v10" value="&lt;b&gt;5. Interaction with Doctor&lt;/b&gt;&lt;br/&gt;Patient handed over to&lt;br/&gt;assigned Doctor queue" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#CCFF99;strokeColor=#5a9e1a;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="1030" y="540" width="260" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_nurse_e11" value="CLINIC VISIT" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_nurse_v3" target="sheet_nurse_d4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_nurse_e12" value="NO (New)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_nurse_d4" target="sheet_nurse_v5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_nurse_e13" value="YES (SEARCH)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_nurse_d4" target="sheet_nurse_v6">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_nurse_e14" value="ADD → Vitals" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_nurse_v5" target="sheet_nurse_v7">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_nurse_e15" value="ADD → Vitals" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_nurse_v6" target="sheet_nurse_v7">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_nurse_e16" value="If Abnormal" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_nurse_v7" target="sheet_nurse_v8">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_nurse_e17" value="Save Visit" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_nurse_v7" target="sheet_nurse_v9">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_nurse_e18" value="SEES DOCTOR" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_nurse_v9" target="sheet_nurse_v10">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="sheet_doctor" name="3. DOCTOR Workflow">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1500" pageHeight="1050" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="sheet_doctor_v2" value="&lt;b&gt;DOCTOR WORKFLOW — Consultation, Surgical Intervention, E-Prescription &amp;amp; Lab Requests&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#CCFF99;strokeColor=#5a9e1a;strokeWidth=1.5;fontSize=14;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="1420" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_doctor_v3" value="&lt;b&gt;1. Doctor Login&lt;/b&gt;&lt;br/&gt;Login as Doctor (e.g. dr.arjun)&lt;br/&gt;Role Access: CRUD on Patient,&lt;br/&gt;Vitals, Triage &amp;amp; E-Prescription" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#CCFF99;strokeColor=#5a9e1a;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="60" y="110" width="240" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_doctor_v4" value="&lt;b&gt;2. Patient Triage &amp;amp; Waitlist&lt;/b&gt;&lt;br/&gt;View Urgent / Priority / Normal queue&lt;br/&gt;Click &lt;b&gt;SEES DOCTOR → E-Rx&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#99FFFF;strokeColor=#0e9aa7;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="360" y="110" width="270" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_doctor_v5" value="&lt;b&gt;3. Interaction with Doctor&lt;/b&gt;&lt;br/&gt;• Prefetched: Clinic, Doctor (Reg No, Timings)&lt;br/&gt;• Prefetched: Patient, Vitals, BMI, Allergies&lt;br/&gt;• Allergy Warning (#FF0000) if drug matches&lt;br/&gt;• Enter Chief Complaints, Findings, Diagnosis" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#CCFF99;strokeColor=#5a9e1a;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=left;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="690" y="100" width="360" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_doctor_d6" value="&lt;b&gt;Surgical&lt;br/&gt;Intervention?&lt;/b&gt;" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;strokeWidth=1.5;fontSize=12;fontStyle=1;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="1120" y="110" width="180" height="95" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_doctor_v7" value="&lt;b&gt;Surgical Intervention Stage&lt;/b&gt;&lt;br/&gt;Record Procedures Conducted&lt;br/&gt;Visit Stage → Surgical_Intervention" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FF0000;strokeColor=#990000;strokeWidth=1.5;fontSize=12;fontColor=#ffffff;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="1100" y="260" width="240" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_doctor_v8" value="&lt;b&gt;4. E-Prescription Generation&lt;/b&gt;&lt;br/&gt;• Select Drugs directly from &lt;b&gt;Inventory&lt;/b&gt; (shows live Stock)&lt;br/&gt;• Per row: Form (Tablet/Syrup/Inhaler/etc.), Strength, Days, Total Units&lt;br/&gt;• &lt;b&gt;Diet Preference&lt;/b&gt; (Before food / After food) · &lt;b&gt;Dosage&lt;/b&gt; (M - A - E - N)&lt;br/&gt;• &lt;b&gt;Special Orders&lt;/b&gt; (per row) · Advice · Follow-up Date&lt;br/&gt;• &lt;b&gt;Lab Test Requests&lt;/b&gt; (Grouped or Individual) · Syncs to OpenEMR" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#CCFF99;strokeColor=#5a9e1a;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=left;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="450" y="290" width="560" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_doctor_v9" value="&lt;b&gt;5. E-Prescription View&lt;/b&gt;&lt;br/&gt;Printable formatted E-Rx&lt;br/&gt;with Barcode &amp;amp; Doctor Signature" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#CCFF99;strokeColor=#5a9e1a;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="450" y="500" width="270" height="85" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_doctor_d10" value="&lt;b&gt;CHECK for&lt;br/&gt;LAB TESTS?&lt;/b&gt;" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;strokeWidth=1.5;fontSize=12;fontStyle=1;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="810" y="500" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_doctor_v11" value="&lt;b&gt;YES → Notification to Lab Tech&lt;/b&gt;&lt;br/&gt;Creates Barcode + Lab Request&lt;br/&gt;Visit Stage → Lab_Requested" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="1080" y="450" width="280" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_doctor_v12" value="&lt;b&gt;NO → Pharmacy Billing&lt;/b&gt;&lt;br/&gt;Visit Stage → Pharmacy_Billing&lt;br/&gt;Ready for Pharmacist dispensing" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="1080" y="565" width="280" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_doctor_e13" value="Open Queue" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_doctor_v3" target="sheet_doctor_v4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_doctor_e14" value="SEES DOCTOR" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_doctor_v4" target="sheet_doctor_v5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_doctor_e15" value="Evaluate" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_doctor_v5" target="sheet_doctor_d6">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_doctor_e16" value="YES" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_doctor_d6" target="sheet_doctor_v7">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_doctor_e17" value="NO / Proceed Rx" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_doctor_d6" target="sheet_doctor_v8">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_doctor_e18" value="Post-Procedure Rx" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_doctor_v7" target="sheet_doctor_v8">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_doctor_e19" value="Generate E-Rx" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_doctor_v8" target="sheet_doctor_v9">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_doctor_e20" value="Route Visit" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_doctor_v8" target="sheet_doctor_d10">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_doctor_e21" value="YES" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_doctor_d10" target="sheet_doctor_v11">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_doctor_e22" value="NO" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_doctor_d10" target="sheet_doctor_v12">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="sheet_lab" name="4. LAB TECH Workflow">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1500" pageHeight="950" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="sheet_lab_v2" value="&lt;b&gt;LAB TECHNICIAN WORKFLOW — Lab Requests, Sample Collection, Barcode, Catalog &amp;amp; Report Print&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;strokeWidth=1.5;fontSize=14;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="1420" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_lab_v3" value="&lt;b&gt;1. Lab Tech Login&lt;/b&gt;&lt;br/&gt;Login as Lab Tech (e.g. lab.karthik)&lt;br/&gt;READ E-Rx · CRUD Lab Catalog&lt;br/&gt;CRU Lab Reports" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="60" y="110" width="250" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_lab_v4" value="&lt;b&gt;2. Lab Report Entry Page&lt;/b&gt;&lt;br/&gt;• READ Lab Test Requests from E-Rx&lt;br/&gt;• Auto-generated 12-digit &lt;b&gt;Barcode&lt;/b&gt;&lt;br/&gt;• Click &lt;b&gt;Collect Sample&lt;/b&gt; → Sample_Collected" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=left;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="370" y="110" width="310" height="85" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_lab_v5" value="&lt;b&gt;Lab Tests Catalog (CRUD)&lt;/b&gt;&lt;br/&gt;Grouped &amp;amp; Individual Tests:&lt;br/&gt;CBC, Glucose Tests, Urine Routine, CRP,&lt;br/&gt;Liver Function, Renal Function,&lt;br/&gt;Lipid Profile, Electrolytes" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#99FFFF;strokeColor=#0e9aa7;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=left;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="370" y="250" width="310" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_lab_v6" value="&lt;b&gt;3. Lab Report Create Page&lt;/b&gt;&lt;br/&gt;• Instrument Name, MLT Name, Doctor Name&lt;br/&gt;• Upload &lt;b&gt;LAB Logo (Picture)&lt;/b&gt; &amp;amp; Other Headers&lt;br/&gt;• Enter Result Values + Flags&lt;br/&gt;  (Normal / Low / High / Borderline)&lt;br/&gt;• Enter Clinical Interpretations" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=left;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="750" y="110" width="350" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_lab_v7" value="&lt;b&gt;4. Lab Report Print Page&lt;/b&gt;&lt;br/&gt;• Printable Pathology Report&lt;br/&gt;• Records Printed Timestamp&lt;br/&gt;• Barcode + Signatures (MLT &amp;amp; Dr)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=left;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="1160" y="110" width="280" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_lab_v8" value="&lt;b&gt;5. Return to Doctor / Pharmacy&lt;/b&gt;&lt;br/&gt;Doctor reviews report OR&lt;br/&gt;Patient proceeds to Billing" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="1160" y="280" width="280" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_lab_e9" value="View Queue" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_lab_v3" target="sheet_lab_v4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_lab_e10" value="Manage Tests" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_lab_v4" target="sheet_lab_v5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_lab_e11" value="Sample Collected" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_lab_v4" target="sheet_lab_v6">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_lab_e12" value="Save Report" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_lab_v6" target="sheet_lab_v7">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_lab_e13" value="Print &amp;amp; Route" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_lab_v7" target="sheet_lab_v8">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="sheet_pharmacist" name="5. PHARMACIST Workflow">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1500" pageHeight="1000" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="sheet_pharmacist_v2" value="&lt;b&gt;PHARMACIST WORKFLOW — E-Prescription Dispensing, ? Quantity Change, Proprietary Billing &amp;amp; Inventory&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;strokeWidth=1.5;fontSize=14;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="1420" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_pharmacist_v3" value="&lt;b&gt;1. Pharmacist Login&lt;/b&gt;&lt;br/&gt;Login as Pharmacist (pharm.meera)&lt;br/&gt;READ E-Rx · CRU Inventory&lt;br/&gt;CRU Billing" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="60" y="110" width="240" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_pharmacist_v4" value="&lt;b&gt;2. Read E-Prescription&lt;/b&gt;&lt;br/&gt;View prescribed medicines,&lt;br/&gt;dosage &amp;amp; patient details" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#CCFF99;strokeColor=#5a9e1a;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="360" y="110" width="250" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_pharmacist_v5" value="&lt;b&gt;3A. Billing from E-Prescription&lt;/b&gt;&lt;br/&gt;• Prefills prescribed drugs, Batch, Expiry, HSN, Schedule&lt;br/&gt;• &lt;b&gt;? QUANTITY CHANGE&lt;/b&gt;: Adjust Billable Count vs&lt;br/&gt;  Prescribed Count (e.g. partial strip dispense)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=left;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="680" y="90" width="360" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_pharmacist_v6" value="&lt;b&gt;3B. Billing of Proprietary Items&lt;/b&gt;&lt;br/&gt;• Walk-in / OTC / Surgical / Non-Rx items&lt;br/&gt;• Select directly from Inventory + Quantity" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=left;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="680" y="230" width="360" height="95" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_pharmacist_d7" value="&lt;b&gt;Any Item&lt;br/&gt;Expired?&lt;/b&gt;" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;strokeWidth=1.5;fontSize=12;fontStyle=1;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="680" y="370" width="200" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_pharmacist_v8" value="&lt;b&gt;BLOCKED (#FF0000)&lt;/b&gt;&lt;br/&gt;Cannot bill expired batch!&lt;br/&gt;Replace batch from Inventory" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FF0000;strokeColor=#990000;strokeWidth=1.5;fontSize=12;fontColor=#ffffff;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="940" y="380" width="260" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_pharmacist_v9" value="&lt;b&gt;4. GST Tax &amp;amp; Payment Calculation&lt;/b&gt;&lt;br/&gt;• MRP-inclusive CGST + SGST split&lt;br/&gt;• Discount + Previous Balance&lt;br/&gt;• Payment Mode: &lt;b&gt;Cash&lt;/b&gt; or &lt;b&gt;UPI&lt;/b&gt;&lt;br/&gt;• Generates unique &lt;b&gt;Sale ID&lt;/b&gt; &amp;amp; Printable Tax Invoice" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=left;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="630" y="500" width="410" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_pharmacist_v10" value="&lt;b&gt;5. Drug Delivery &amp;amp; Stock Update&lt;/b&gt;&lt;br/&gt;• Deducts stock in MariaDB&lt;br/&gt;• Triggers Low-Stock Intent Alert if &amp;lt;= reorder&lt;br/&gt;• Marks Visit Stage = &lt;b&gt;Completed&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#16a34a;strokeWidth=1.5;fontSize=12;fontColor=#0f172a;align=left;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="1110" y="510" width="320" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_pharmacist_e11" value="Open Billing" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_pharmacist_v3" target="sheet_pharmacist_v4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_pharmacist_e12" value="From E-Rx" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_pharmacist_v4" target="sheet_pharmacist_v5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_pharmacist_e13" value="Proprietary" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_pharmacist_v3" target="sheet_pharmacist_v6">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_pharmacist_e14" value="Validate" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_pharmacist_v5" target="sheet_pharmacist_d7">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_pharmacist_e15" value="Validate" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_pharmacist_v6" target="sheet_pharmacist_d7">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_pharmacist_e16" value="YES" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_pharmacist_d7" target="sheet_pharmacist_v8">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_pharmacist_e17" value="NO (Valid)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_pharmacist_d7" target="sheet_pharmacist_v9">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_pharmacist_e18" value="Finalize &amp;amp; Print" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=classic;fontSize=11;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sheet_pharmacist_v9" target="sheet_pharmacist_v10">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="sheet_formats" name="6. Formats - ERx, Lab &amp; Bill">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1650" pageHeight="1250" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="sheet_formats_v2" value="&lt;b&gt;OFFICIAL PRINT &amp;amp; DOCUMENT FORMATS — E-Prescription, Lab Pathology Report &amp;amp; GST Pharmacy Bill&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#0f172a;strokeWidth=1.5;fontSize=14;fontColor=#ffffff;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="1570" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_formats_v3" value="&lt;b&gt;1. E-PRESCRIPTION VIEW FORMAT (E_Prescription_View)&lt;/b&gt;&lt;br/&gt;&#10;    &lt;hr/&gt;&#10;    &lt;table width=&quot;100%&quot; style=&quot;font-size:11px;&quot;&gt;&#10;      &lt;tr&gt;&lt;td&gt;&lt;b&gt;Dr. Name, Degree&lt;/b&gt;&lt;br/&gt;Reg No: KMC-XXXXX | Mob: XXXXXXXXXX&lt;/td&gt;&lt;td align=&quot;right&quot;&gt;&lt;b&gt;Clinic Name&lt;/b&gt;&lt;br/&gt;Clinic Address | Ph: XXXXX | Timings&lt;/td&gt;&lt;/tr&gt;&#10;    &lt;/table&gt;&#10;    &lt;div style=&quot;font-size:11px;margin:6px 0;&quot;&gt;&lt;b&gt;[ BARCODE: RX-2026-001 ]&lt;/b&gt; &amp;nbsp;&amp;nbsp; Date: DD/MM/YYYY HH:MM&lt;/div&gt;&#10;    &lt;div style=&quot;font-size:11px;background:#f8fafc;padding:6px;border:1px solid #cbd5e1;&quot;&gt;&#10;      &lt;b&gt;MRN: MRN-2026-0001 — Patient Name&lt;/b&gt; (Sex / Age Y) | Address&lt;br/&gt;&#10;      Weight: kg, Height: cm, BMI: kg/m², Temp: °F, PR: bpm, BP: mmHg, SpO2: %&lt;br/&gt;&#10;      &lt;b&gt;Known Drug Allergies:&lt;/b&gt; ... | &lt;b&gt;Disease &amp;amp; Medication History:&lt;/b&gt; ...&lt;br/&gt;&#10;      &lt;b&gt;Chief Complaints:&lt;/b&gt; ... | &lt;b&gt;Clinical Findings:&lt;/b&gt; ... | &lt;b&gt;Diagnosis:&lt;/b&gt; ... | &lt;b&gt;Procedures:&lt;/b&gt; ...&#10;    &lt;/div&gt;&lt;br/&gt;&#10;    &lt;table border=&quot;1&quot; cellpadding=&quot;4&quot; cellspacing=&quot;0&quot; style=&quot;border-collapse:collapse;width:100%;font-size:10.5px;&quot;&gt;&#10;      &lt;tr style=&quot;background:#e2e8f0;&quot;&gt;&lt;th&gt;Drug Name (from Inventory)&lt;/th&gt;&lt;th&gt;Duration&lt;/th&gt;&lt;th&gt;Diet Preference&lt;/th&gt;&lt;th&gt;Dosage (M-A-E-N)&lt;/th&gt;&lt;th&gt;Special Orders&lt;/th&gt;&lt;/tr&gt;&#10;      &lt;tr&gt;&lt;td&gt;Tablet Paracetamol 500mg&lt;/td&gt;&lt;td&gt;10 days&lt;/td&gt;&lt;td&gt;After food (Yes)&lt;/td&gt;&lt;td&gt;1 - 1 - 1 - 1&lt;/td&gt;&lt;td&gt;Take each tablet 6th hourly&lt;/td&gt;&lt;/tr&gt;&#10;      &lt;tr&gt;&lt;td&gt;Syrup Augmentin 457mg&lt;/td&gt;&lt;td&gt;5 days&lt;/td&gt;&lt;td&gt;Before food (Yes)&lt;/td&gt;&lt;td&gt;5ml - 0 - 0 - 5ml&lt;/td&gt;&lt;td&gt;Stop if allergies present&lt;/td&gt;&lt;/tr&gt;&#10;    &lt;/table&gt;&lt;br/&gt;&#10;    &lt;div style=&quot;font-size:11px;&quot;&gt;&lt;b&gt;Lab Tests Requested:&lt;/b&gt; CBC, CRP (Grouped/Individual) &amp;nbsp;|&amp;nbsp; &lt;b&gt;Advice:&lt;/b&gt; ... &amp;nbsp;|&amp;nbsp; &lt;b&gt;Follow Up:&lt;/b&gt; Date &amp;nbsp;|&amp;nbsp; &lt;b&gt;Doctor Signature&lt;/b&gt;&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#16a34a;strokeWidth=1.5;fontSize=11;fontColor=#0f172a;align=left;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="100" width="760" height="430" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_formats_v4" value="&lt;b&gt;2. LAB PATHOLOGY REPORT PRINT FORMAT (Lab_Report_Print_Page)&lt;/b&gt;&lt;br/&gt;&#10;    &lt;hr/&gt;&#10;    &lt;table width=&quot;100%&quot; style=&quot;font-size:11px;&quot;&gt;&#10;      &lt;tr&gt;&lt;td&gt;&lt;b&gt;[LAB LOGO] &amp;nbsp; LAB NAME&lt;/b&gt;&lt;br/&gt;Accurate | Caring | Instant&lt;br/&gt;Lab Address | Other Headers (e.g. NABL)&lt;/td&gt;&lt;td align=&quot;right&quot;&gt;Ph: Lab Phone&lt;br/&gt;&lt;b&gt;Grouped / Individual Investigation&lt;/b&gt;&lt;/td&gt;&lt;/tr&gt;&#10;    &lt;/table&gt;&#10;    &lt;div style=&quot;font-size:11px;background:#f8fafc;padding:6px;border:1px solid #cbd5e1;margin:6px 0;&quot;&gt;&#10;      &lt;b&gt;Patient Name&lt;/b&gt; (Age Y / Sex) | &lt;b&gt;MRN:&lt;/b&gt; MRN-2026-0001 | &lt;b&gt;Ref. By:&lt;/b&gt; Doctor Name&lt;br/&gt;&#10;      &lt;b&gt;[ BARCODE ]&lt;/b&gt; | Sample Collected Time | Reported Time | Printed Time&#10;    &lt;/div&gt;&#10;    &lt;div align=&quot;center&quot; style=&quot;font-size:12px;font-weight:bold;margin:4px 0;&quot;&gt;TEST NAME (e.g. CBC / CRP / Lipid Profile)&lt;/div&gt;&#10;    &lt;table border=&quot;1&quot; cellpadding=&quot;4&quot; cellspacing=&quot;0&quot; style=&quot;border-collapse:collapse;width:100%;font-size:10.5px;&quot;&gt;&#10;      &lt;tr style=&quot;background:#e2e8f0;&quot;&gt;&lt;th&gt;Investigation&lt;/th&gt;&lt;th&gt;Result&lt;/th&gt;&lt;th&gt;Status&lt;/th&gt;&lt;th&gt;Reference Value&lt;/th&gt;&lt;th&gt;Unit&lt;/th&gt;&lt;/tr&gt;&#10;      &lt;tr&gt;&lt;td&gt;Hemoglobin (Hb)&lt;/td&gt;&lt;td&gt;14.2&lt;/td&gt;&lt;td&gt;Normal&lt;/td&gt;&lt;td&gt;13.0 - 17.0&lt;/td&gt;&lt;td&gt;g/dL&lt;/td&gt;&lt;/tr&gt;&#10;      &lt;tr&gt;&lt;td&gt;Total WBC Count&lt;/td&gt;&lt;td&gt;&lt;b&gt;12400&lt;/b&gt;&lt;/td&gt;&lt;td&gt;High&lt;/td&gt;&lt;td&gt;4000 - 11000&lt;/td&gt;&lt;td&gt;cumm&lt;/td&gt;&lt;/tr&gt;&#10;    &lt;/table&gt;&lt;br/&gt;&#10;    &lt;div style=&quot;font-size:11px;&quot;&gt;&#10;      &lt;b&gt;Instruments Name:&lt;/b&gt; Automated Analyzer &amp;nbsp;|&amp;nbsp; &lt;b&gt;Interpretations:&lt;/b&gt; ...&lt;br/&gt;&#10;      &lt;div align=&quot;center&quot;&gt;****End of Report****&lt;/div&gt;&#10;      &lt;b&gt;Medical Lab Technician Signature&lt;/b&gt; &amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp; &lt;b&gt;Dr Name &amp;amp; Consulting/Pathologist Signature&lt;/b&gt;&#10;    &lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#d79b00;strokeWidth=1.5;fontSize=11;fontColor=#0f172a;align=left;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="850" y="100" width="760" height="430" as="geometry" />
+        </mxCell>
+        <mxCell id="sheet_formats_v5" value="&lt;b&gt;3. PHARMACY BILLING &amp;amp; GST TAX INVOICE FORMAT (Billing_Page)&lt;/b&gt;&lt;br/&gt;&#10;    &lt;hr/&gt;&#10;    &lt;table width=&quot;100%&quot; style=&quot;font-size:11px;&quot;&gt;&#10;      &lt;tr&gt;&lt;td&gt;&lt;b&gt;Clinic / Pharmacy Name&lt;/b&gt; | Address | Ph: Contact&lt;br/&gt;&lt;b&gt;Pharmacy DIN:&lt;/b&gt; DIN-XXXX &amp;nbsp;|&amp;nbsp; &lt;b&gt;GSTIN:&lt;/b&gt; 29AABCC1234D1Z5&lt;/td&gt;&#10;      &lt;td align=&quot;right&quot;&gt;&lt;b&gt;Sale ID:&lt;/b&gt; BILL-2026-001&lt;br/&gt;&lt;b&gt;Type:&lt;/b&gt; E-Prescription / Proprietary | &lt;b&gt;Payment Mode:&lt;/b&gt; Cash / UPI&lt;/td&gt;&lt;/tr&gt;&#10;    &lt;/table&gt;&#10;    &lt;div style=&quot;font-size:11px;margin:4px 0;&quot;&gt;&lt;b&gt;Patient Name:&lt;/b&gt; ... &amp;nbsp;|&amp;nbsp; &lt;b&gt;MRN:&lt;/b&gt; ... &amp;nbsp;|&amp;nbsp; &lt;b&gt;Date:&lt;/b&gt; ...&lt;/div&gt;&#10;    &lt;table border=&quot;1&quot; cellpadding=&quot;4&quot; cellspacing=&quot;0&quot; style=&quot;border-collapse:collapse;width:100%;font-size:10.5px;&quot;&gt;&#10;      &lt;tr style=&quot;background:#f3e8ff;&quot;&gt;&#10;        &lt;th&gt;Sale ID&lt;/th&gt;&lt;th&gt;Batch No&lt;/th&gt;&lt;th&gt;Expiry&lt;/th&gt;&lt;th&gt;HSN / Sch&lt;/th&gt;&lt;th&gt;Product Name (Generic)&lt;/th&gt;&lt;th&gt;Brand Name&lt;/th&gt;&#10;        &lt;th&gt;Category&lt;/th&gt;&lt;th&gt;Units&lt;/th&gt;&lt;th&gt;Per Unit Price&lt;/th&gt;&lt;th&gt;Billable Counts (? Qty Change)&lt;/th&gt;&lt;th&gt;MRP&lt;/th&gt;&lt;th&gt;Discount&lt;/th&gt;&lt;th&gt;GST %&lt;/th&gt;&lt;th&gt;Taxable / CGST / SGST&lt;/th&gt;&lt;th&gt;Amount&lt;/th&gt;&#10;      &lt;/tr&gt;&#10;      &lt;tr&gt;&#10;        &lt;td&gt;BILL-001&lt;/td&gt;&lt;td&gt;PCM-26A&lt;/td&gt;&lt;td&gt;2027-08-31&lt;/td&gt;&lt;td&gt;3004 / OTC&lt;/td&gt;&lt;td&gt;Paracetamol 500mg&lt;/td&gt;&lt;td&gt;Dolo 500&lt;/td&gt;&#10;        &lt;td&gt;Drugs&lt;/td&gt;&lt;td&gt;Tablets&lt;/td&gt;&lt;td&gt;₹2.00&lt;/td&gt;&lt;td&gt;Prescribed: 15 → Billable: 15&lt;/td&gt;&lt;td&gt;₹2.50&lt;/td&gt;&lt;td&gt;₹0.00&lt;/td&gt;&lt;td&gt;12%&lt;/td&gt;&lt;td&gt;₹26.79 / ₹1.61 / ₹1.61&lt;/td&gt;&lt;td&gt;&lt;b&gt;₹30.00&lt;/b&gt;&lt;/td&gt;&#10;      &lt;/tr&gt;&#10;    &lt;/table&gt;&lt;br/&gt;&#10;    &lt;div align=&quot;right&quot; style=&quot;font-size:11.5px;&quot;&gt;&#10;      &lt;b&gt;Sub-Total:&lt;/b&gt; ₹30.00 &amp;nbsp;|&amp;nbsp; &lt;b&gt;Previous Balance:&lt;/b&gt; ₹0.00 &amp;nbsp;|&amp;nbsp; &lt;b&gt;Total Amount: ₹30.00&lt;/b&gt;&#10;    &lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;strokeWidth=1.5;fontSize=11;fontColor=#0f172a;align=left;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="570" width="1570" height="320" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

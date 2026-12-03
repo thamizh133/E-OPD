@@ -27,6 +27,7 @@ export const BillingPage: React.FC = () => {
   const [selectedPropInvId, setSelectedPropInvId] = useState(inventory[0]?.id || '');
   const [propQty, setPropQty] = useState(1);
   const [lastBillId, setLastBillId] = useState('');
+  const [selectedSaleId, setSelectedSaleId] = useState('');
 
   const rx = prescriptions.find((p) => p.id === selectedPrescriptionId) || prescriptions[0];
   const rxPatient = patients.find((p) => p.mrn === rx?.patientMrn);
@@ -134,12 +135,13 @@ export const BillingPage: React.FC = () => {
       tab === 'E-Prescription' ? rxPatient?.name : 'Walk-in Proprietary Sale'
     );
     setLastBillId(bill.saleId);
+    setSelectedSaleId(bill.saleId);
     if (tab === 'Proprietary') setPropLines([]);
   };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div className="card">
+      <div className="card no-print">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>Pharmacy & Billing (Drug Delivery · MRP-Inclusive GST)</h2>
@@ -366,11 +368,11 @@ export const BillingPage: React.FC = () => {
       </div>
 
       {bills.length > 0 && (
-        <div className="card">
+        <div className="card no-print">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
             <strong>Completed Pharmacy Bills (Sale IDs)</strong>
-            <button className="btn btn-sm" onClick={() => window.print()}>
-              <Printer size={13} /> Print
+            <button className="btn btn-sm btn-primary" onClick={() => window.print()}>
+              <Printer size={13} /> Print Selected Tax Invoice
             </button>
           </div>
           <table className="data-table">
@@ -382,23 +384,102 @@ export const BillingPage: React.FC = () => {
                 <th>Items</th>
                 <th>Payment</th>
                 <th>Total</th>
+                <th>Invoice</th>
               </tr>
             </thead>
             <tbody>
-              {bills.map((b) => (
-                <tr key={b.saleId}>
-                  <td style={{ fontFamily: 'monospace', fontWeight: 700 }}>{b.saleId}</td>
-                  <td><span className="badge flow-badge-PHARMACIST">{b.billType}</span></td>
-                  <td>{b.patientName} {b.patientMrn ? `(${b.patientMrn})` : ''}</td>
-                  <td>{b.items.map((i) => `${i.brandName} × ${i.billableCount}`).join(', ')}</td>
-                  <td>{b.paymentMode}</td>
-                  <td style={{ fontWeight: 700 }}>₹{b.totalAmount.toFixed(2)}</td>
-                </tr>
-              ))}
+              {bills.map((b) => {
+                const active = (selectedSaleId || bills[0]?.saleId) === b.saleId;
+                return (
+                  <tr key={b.saleId} style={{ background: active ? 'var(--bg-muted)' : undefined }}>
+                    <td style={{ fontFamily: 'monospace', fontWeight: 700 }}>{b.saleId}</td>
+                    <td><span className="badge flow-badge-PHARMACIST">{b.billType}</span></td>
+                    <td>{b.patientName} {b.patientMrn ? `(${b.patientMrn})` : ''}</td>
+                    <td>{b.items.map((i) => `${i.brandName} × ${i.billableCount}`).join(', ')}</td>
+                    <td>{b.paymentMode}</td>
+                    <td style={{ fontWeight: 700 }}>₹{b.totalAmount.toFixed(2)}</td>
+                    <td>
+                      <button className="btn btn-sm" onClick={() => setSelectedSaleId(b.saleId)}>
+                        View Invoice
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       )}
+
+      {(() => {
+        const activeBill = bills.find((b) => b.saleId === (selectedSaleId || bills[0]?.saleId));
+        if (!activeBill) return null;
+        const bTaxable = activeBill.items.reduce((s, i) => s + i.taxableAmount, 0);
+        const bCgst = activeBill.items.reduce((s, i) => s + i.cgstAmount, 0);
+        const bSgst = activeBill.items.reduce((s, i) => s + i.sgstAmount, 0);
+        return (
+          <div className="print-sheet">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #0f172a', paddingBottom: 10, marginBottom: 12 }}>
+              <div>
+                <div style={{ fontWeight: 800, fontSize: 16, color: '#6b21a8' }}>{clinic.establishmentName} — Pharmacy</div>
+                <div style={{ fontSize: 12 }}>{clinic.address} | Ph: {clinic.contactNumber}</div>
+                <div style={{ fontSize: 12 }}>DIN: {clinic.pharmacyDIN || '-'} | GSTIN: {clinic.gstin || '-'}</div>
+              </div>
+              <div style={{ textAlign: 'right', fontSize: 12 }}>
+                <div><strong>TAX INVOICE · {activeBill.saleId}</strong></div>
+                <div>Type: {activeBill.billType} | Mode: <b>{activeBill.paymentMode}</b></div>
+                <div>Date: {new Date(activeBill.createdAt).toLocaleString()}</div>
+              </div>
+            </div>
+            <div style={{ fontSize: 12.5, marginBottom: 10 }}>
+              <strong>Patient:</strong> {activeBill.patientName || 'Walk-in'}{' '}
+              {activeBill.patientMrn ? `(${activeBill.patientMrn})` : ''}{' '}
+              {activeBill.prescriptionId ? `· Rx Ref: ${activeBill.prescriptionId}` : ''}
+            </div>
+            <table className="data-table" style={{ marginBottom: 12 }}>
+              <thead>
+                <tr>
+                  <th>Product / Brand</th>
+                  <th>Batch / Exp</th>
+                  <th>HSN / Sch</th>
+                  <th>Qty</th>
+                  <th>MRP</th>
+                  <th>Disc</th>
+                  <th>Taxable</th>
+                  <th>CGST+SGST</th>
+                  <th>Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {activeBill.items.map((it, i) => (
+                  <tr key={`${it.inventoryId}-${i}`}>
+                    <td>
+                      <strong>{it.brandName}</strong>
+                      <div style={{ fontSize: 11, color: '#475569' }}>{it.productName} ({it.category})</div>
+                    </td>
+                    <td style={{ fontSize: 11.5 }}>
+                      {it.batchNo}
+                      {it.expiryDate ? ` / ${it.expiryDate}` : ''}
+                    </td>
+                    <td style={{ fontSize: 11.5 }}>{it.hsnCode || '-'} / {it.scheduleType || 'OTC'}</td>
+                    <td>{it.billableCount} {it.units}</td>
+                    <td>₹{it.mrp.toFixed(2)}</td>
+                    <td>₹{it.discount.toFixed(2)}</td>
+                    <td>₹{it.taxableAmount.toFixed(2)}</td>
+                    <td>₹{it.cgstAmount.toFixed(2)} + ₹{it.sgstAmount.toFixed(2)}</td>
+                    <td style={{ fontWeight: 700 }}>₹{it.amount.toFixed(2)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div style={{ textAlign: 'right', fontSize: 12.5, lineHeight: 1.6 }}>
+              <div>Taxable: ₹{bTaxable.toFixed(2)} · CGST: ₹{bCgst.toFixed(2)} · SGST: ₹{bSgst.toFixed(2)}</div>
+              <div>Previous Balance: ₹{activeBill.previousBalance.toFixed(2)}</div>
+              <div style={{ fontSize: 16, fontWeight: 800 }}>Total Paid ({activeBill.paymentMode}): ₹{activeBill.totalAmount.toFixed(2)}</div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

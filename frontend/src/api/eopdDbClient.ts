@@ -7,6 +7,7 @@ import {
   LabReport,
   LabTestCatalogItem,
   Patient,
+  Role,
   StaffMember,
   VisitEntry,
 } from '../types/eopd';
@@ -24,11 +25,26 @@ export interface EopdBootstrapPayload {
   alerts: AlertDialogue[];
 }
 
+export interface JwtUserSession {
+  role: Role;
+  name: string;
+  username: string;
+  openemrSub?: string;
+}
+
+export interface JwtMeta {
+  alg?: string;
+  iss?: string;
+  sub?: string;
+  exp?: number;
+}
+
 const API_BASE = '/eopd-api';
 
 async function dbFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     ...options,
+    credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
       ...(options.headers || {}),
@@ -42,6 +58,21 @@ async function dbFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 
 export const eopdDb = {
+  auth: {
+    login: (username: string, password: string) =>
+      dbFetch<{ user: JwtUserSession; jwt: JwtMeta }>('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ username, password }),
+      }),
+    me: () => dbFetch<{ user: JwtUserSession; jwt: JwtMeta }>('/auth/me'),
+    logout: () => dbFetch<{ ok: boolean }>('/auth/logout', { method: 'POST' }),
+    authorizeUrl: `${API_BASE}/auth/authorize`,
+  },
+  publicRegisterStaff: (member: StaffMember) =>
+    dbFetch<{ ok: boolean; id: string }>('/public/register-staff', {
+      method: 'POST',
+      body: JSON.stringify(member),
+    }),
   bootstrap: () => dbFetch<EopdBootstrapPayload>('/bootstrap'),
   saveClinic: (clinic: ClinicRegistration) =>
     dbFetch<{ clinic: ClinicRegistration }>('/clinic', { method: 'PUT', body: JSON.stringify(clinic) }),

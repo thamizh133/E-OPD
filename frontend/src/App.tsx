@@ -23,7 +23,7 @@ import { AdminDashboardPage, StaffProfilePage, StaffSignupPage } from './pages/S
 import { PageId } from './types/eopd';
 
 const PageRouter: React.FC = () => {
-  const { loggedInUser, currentRole, currentPage, navigate } = useEopd();
+  const { loggedInUser, authChecking, currentRole, currentPage, navigate } = useEopd();
 
   const renderPage = (page: PageId): React.ReactNode => {
     switch (page) {
@@ -79,6 +79,14 @@ const PageRouter: React.FC = () => {
         return <BillingPage />;
     }
   };
+
+  if (authChecking) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', color: 'var(--text-secondary)' }}>
+        Verifying RS256 JWT session...
+      </div>
+    );
+  }
 
   // Auth Gate: unauthenticated users only access public login/registration pages
   if (!loggedInUser) {

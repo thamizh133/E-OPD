@@ -1,9 +1,32 @@
+import crypto from 'node:crypto';
+import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
+import { createRemoteJWKSet, jwtVerify } from 'jose';
 import mysql from 'mysql2/promise';
 
 const app = express();
-app.use(cors());
+
+const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'http://localhost:5173';
+const OPENEMR_INTERNAL_URL = process.env.OPENEMR_INTERNAL_URL || 'http://memotrack-openemr-1';
+const OPENEMR_PUBLIC_URL = process.env.OPENEMR_PUBLIC_URL || 'http://localhost:8300';
+const OPENEMR_SITE = process.env.OPENEMR_SITE || 'default';
+const OPENEMR_ISSUER = process.env.OPENEMR_ISSUER || `${OPENEMR_PUBLIC_URL}/oauth2/${OPENEMR_SITE}`;
+const OPENEMR_JWKS_URL = `${OPENEMR_INTERNAL_URL}/oauth2/${OPENEMR_SITE}/jwk`;
+const OPENEMR_CLIENT_ID = process.env.OPENEMR_CLIENT_ID || '';
+const OPENEMR_CLIENT_SECRET = process.env.OPENEMR_CLIENT_SECRET || '';
+const COOKIE_SECURE = process.env.COOKIE_SECURE === 'true';
+
+const OAUTH_SCOPE =
+  'openid offline_access api:oemr user/patient.read user/patient.write user/encounter.read user/encounter.write user/vital.read user/vital.write user/facility.read user/facility.write';
+
+app.use(
+  cors({
+    origin: ALLOWED_ORIGIN,
+    credentials: true,
+  })
+);
+app.use(cookieParser());
 app.use(express.json({ limit: '10mb' }));
 
 const pool = mysql.createPool({
@@ -15,6 +38,82 @@ const pool = mysql.createPool({
   waitForConnections: true,
   connectionLimit: 10,
 });
+
+const JWKS = createRemoteJWKSet(new URL(OPENEMR_JWKS_URL));
+const userInfoCache = new Map();
+const pkceStateStore = new Map();
+
+const RBAC_MATRIX = {
+  ADMIN: {
+    clinic: 'CRUD',
+    staff_profiles: 'CRUD',
+    patient_profile: 'CRUD',
+    patient_vitals: 'READ',
+    patient_triage: 'READ',
+    e_prescription: 'READ',
+    lab_tests_catalog: 'CRUD',
+    lab_report: 'READ',
+    inventory: 'CRUD',
+    billing: 'READ',
+  },
+  DOCTOR: {
+    clinic: 'READ',
+    staff_profiles: 'CRU',
+    patient_profile: 'CRUD',
+    patient_vitals: 'CRUD',
+    patient_triage: 'CRUD',
+    e_prescription: 'CRUD',
+    lab_tests_catalog: 'CRUD',
+    lab_report: 'READ',
+    inventory: 'READ',
+    billing: 'NONE',
+  },
+  NURSE: {
+    clinic: 'READ',
+    staff_profiles: 'READ',
+    patient_profile: 'CRU',
+    patient_vitals: 'CRU',
+    patient_triage: 'CRU',
+    e_prescription: 'READ',
+    lab_tests_catalog: 'NONE',
+    lab_report: 'READ',
+    inventory: 'READ',
+    billing: 'NONE',
+  },
+  LAB_TECH: {
+    clinic: 'READ',
+    staff_profiles: 'READ',
+    patient_profile: 'READ',
+    patient_vitals: 'NONE',
+    patient_triage: 'NONE',
+    e_prescription: 'READ',
+    lab_tests_catalog: 'CRUD',
+    lab_report: 'CRU',
+    inventory: 'READ',
+    billing: 'NONE',
+  },
+  PHARMACIST: {
+    clinic: 'READ',
+    staff_profiles: 'READ',
+    patient_profile: 'READ',
+    patient_vitals: 'NONE',
+    patient_triage: 'NONE',
+    e_prescription: 'READ',
+    lab_tests_catalog: 'NONE',
+    lab_report: 'NONE',
+    inventory: 'CRU',
+    billing: 'CRU',
+  },
+};
+
+function hasAccess(role, resource, action) {
+  const perm = RBAC_MATRIX[role]?.[resource] || 'NONE';
+  if (perm === 'NONE') return false;
+  if (action === 'read') return true;
+  if (action === 'create' || action === 'update') return perm === 'CRU' || perm === 'CRUD';
+  if (action === 'delete') return perm === 'CRUD';
+  return false;
+}
 
 function parseJsonCol(val) {
   if (typeof val === 'string') return JSON.parse(val);
@@ -38,7 +137,7 @@ async function fetchBootstrap() {
       fetchAll('eopd_prescriptions'),
       fetchAll('eopd_lab_reports'),
       fetchAll('eopd_bills'),
-      fetchAll('eopd_alerts'),
+      fetchAll('eopd_alerts', 'updated_at DESC'),
     ]);
 
   return {
@@ -55,16 +154,321 @@ async function fetchBootstrap() {
   };
 }
 
+function setAuthCookies(res, accessToken, refreshToken, expiresIn = 3600) {
+  const baseOpts = {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: COOKIE_SECURE,
+    path: '/',
+  };
+  res.cookie('eopd_jwt', accessToken, { ...baseOpts, maxAge: expiresIn * 1000 });
+  if (refreshToken) {
+    res.cookie('eopd_refresh', refreshToken, { ...baseOpts, maxAge: 7 * 24 * 3600 * 1000 });
+  }
+}
+
+function clearAuthCookies(res) {
+  res.clearCookie('eopd_jwt', { path: '/' });
+  res.clearCookie('eopd_refresh', { path: '/' });
+}
+
+async function resolveUserIdentity(token, payload) {
+  const sub = String(payload.sub || '').toLowerCase();
+  const cached = userInfoCache.get(sub);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.user;
+  }
+
+  let dbUsername = '';
+  let dbFullName = '';
+  if (sub) {
+    const [uRows] = await pool.query(
+      "SELECT username, fname, lname FROM users WHERE LOWER(INSERT(INSERT(INSERT(INSERT(HEX(uuid), 9, 0, '-'), 14, 0, '-'), 19, 0, '-'), 24, 0, '-')) = ? LIMIT 1",
+      [sub]
+    );
+    if (uRows.length > 0) {
+      dbUsername = String(uRows[0].username || '').toLowerCase();
+      dbFullName = `${uRows[0].fname || ''} ${uRows[0].lname || ''}`.trim();
+    }
+  }
+
+  if (!dbUsername) {
+    try {
+      const uiRes = await fetch(`${OPENEMR_INTERNAL_URL}/oauth2/${OPENEMR_SITE}/userinfo`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (uiRes.ok) {
+        const info = await uiRes.json();
+        dbUsername = String(info?.preferred_username || info?.username || '').toLowerCase();
+        dbFullName = String(info?.name || dbFullName || '');
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  // Map OpenEMR username to E-OPD role from MariaDB eopd_staff
+  const staff = await fetchAll('eopd_staff');
+  const matched = staff.find(
+    (s) => s.loginUsername && s.loginUsername.toLowerCase() === dbUsername
+  );
+
+  let user;
+  if (matched) {
+    user = {
+      openemrSub: sub,
+      username: matched.loginUsername,
+      name: matched.name,
+      role: matched.role,
+    };
+  } else if (dbUsername === 'admin') {
+    user = {
+      openemrSub: sub,
+      username: 'admin',
+      name: dbFullName || 'Clinic Admin',
+      role: 'ADMIN',
+    };
+  } else {
+    throw new Error(`OpenEMR user "${dbUsername || sub}" has no assigned E-OPD role`);
+  }
+
+  userInfoCache.set(sub, { user, expiresAt: Date.now() + 5 * 60 * 1000 });
+  return user;
+}
+
+async function verifyJwtAndResolve(token) {
+  const { payload, protectedHeader } = await jwtVerify(token, JWKS, {
+    issuer: OPENEMR_ISSUER,
+    clockTolerance: 60,
+  });
+  const user = await resolveUserIdentity(token, payload);
+  return { payload, protectedHeader, user };
+}
+
+async function tryRefreshToken(refreshToken) {
+  if (!refreshToken || !OPENEMR_CLIENT_ID) return null;
+  const body = new URLSearchParams();
+  body.set('grant_type', 'refresh_token');
+  body.set('client_id', OPENEMR_CLIENT_ID);
+  if (OPENEMR_CLIENT_SECRET) body.set('client_secret', OPENEMR_CLIENT_SECRET);
+  body.set('refresh_token', refreshToken);
+
+  const res = await fetch(`${OPENEMR_INTERNAL_URL}/oauth2/${OPENEMR_SITE}/token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: body.toString(),
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  return data.access_token ? data : null;
+}
+
+async function requireAuth(req, res, next) {
+  try {
+    const authHeader = req.headers.authorization || '';
+    let token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : req.cookies?.eopd_jwt;
+
+    if (!token && req.cookies?.eopd_refresh) {
+      const refreshed = await tryRefreshToken(req.cookies.eopd_refresh);
+      if (refreshed) {
+        token = refreshed.access_token;
+        setAuthCookies(res, refreshed.access_token, refreshed.refresh_token || req.cookies.eopd_refresh, refreshed.expires_in || 3600);
+      }
+    }
+
+    if (!token) {
+      return res.status(401).json({ error: 'Authentication required (missing RS256 JWT)' });
+    }
+
+    const verified = await verifyJwtAndResolve(token);
+    req.auth = verified;
+    return next();
+  } catch (err) {
+    // Attempt one refresh if cookie JWT expired
+    if (req.cookies?.eopd_refresh) {
+      try {
+        const refreshed = await tryRefreshToken(req.cookies.eopd_refresh);
+        if (refreshed) {
+          setAuthCookies(res, refreshed.access_token, refreshed.refresh_token || req.cookies.eopd_refresh, refreshed.expires_in || 3600);
+          req.auth = await verifyJwtAndResolve(refreshed.access_token);
+          return next();
+        }
+      } catch {
+        // fall through to 401
+      }
+    }
+    return res.status(401).json({ error: `Invalid or expired JWT: ${err instanceof Error ? err.message : String(err)}` });
+  }
+}
+
+function requirePerm(resource, action) {
+  return (req, res, next) => {
+    const role = req.auth?.user?.role;
+    if (!role || !hasAccess(role, resource, action)) {
+      return res.status(403).json({ error: `Forbidden: role ${role || 'NONE'} lacks ${action} on ${resource}` });
+    }
+    return next();
+  };
+}
+
+// --- Public Health & Auth Endpoints ---
+
 app.get('/eopd-api/health', async (_req, res) => {
   try {
     await pool.query('SELECT 1');
-    res.json({ ok: true, db: 'mariadb' });
+    res.json({ ok: true, db: 'mariadb', auth: 'RS256-JWKS' });
   } catch (err) {
     res.status(500).json({ ok: false, error: String(err) });
   }
 });
 
-app.get('/eopd-api/bootstrap', async (_req, res) => {
+app.get('/eopd-api/auth/authorize', (req, res) => {
+  if (!OPENEMR_CLIENT_ID) {
+    return res.status(500).json({ error: 'OPENEMR_CLIENT_ID is not configured on backend' });
+  }
+  const state = crypto.randomBytes(16).toString('hex');
+  const codeVerifier = crypto.randomBytes(32).toString('base64url');
+  const codeChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
+  pkceStateStore.set(state, { codeVerifier, expiresAt: Date.now() + 10 * 60 * 1000 });
+
+  const redirectUri = `${ALLOWED_ORIGIN}/eopd-api/auth/callback`;
+  const params = new URLSearchParams({
+    response_type: 'code',
+    client_id: OPENEMR_CLIENT_ID,
+    redirect_uri: redirectUri,
+    scope: OAUTH_SCOPE,
+    state,
+    code_challenge: codeChallenge,
+    code_challenge_method: 'S256',
+  });
+  return res.redirect(`${OPENEMR_PUBLIC_URL}/oauth2/${OPENEMR_SITE}/authorize?${params.toString()}`);
+});
+
+app.get('/eopd-api/auth/callback', async (req, res) => {
+  try {
+    const code = String(req.query.code || '');
+    const state = String(req.query.state || '');
+    const saved = pkceStateStore.get(state);
+    pkceStateStore.delete(state);
+    if (!code || !saved || saved.expiresAt < Date.now()) {
+      return res.status(400).send('Invalid or expired OAuth2 state/code');
+    }
+
+    const body = new URLSearchParams({
+      grant_type: 'authorization_code',
+      client_id: OPENEMR_CLIENT_ID,
+      client_secret: OPENEMR_CLIENT_SECRET,
+      redirect_uri: `${ALLOWED_ORIGIN}/eopd-api/auth/callback`,
+      code,
+      code_verifier: saved.codeVerifier,
+    });
+    const tokRes = await fetch(`${OPENEMR_INTERNAL_URL}/oauth2/${OPENEMR_SITE}/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+    });
+    const tokData = await tokRes.json();
+    if (!tokRes.ok || !tokData.access_token) {
+      return res.status(401).send(tokData.error_description || 'Token exchange failed');
+    }
+
+    await verifyJwtAndResolve(tokData.access_token);
+    setAuthCookies(res, tokData.access_token, tokData.refresh_token, tokData.expires_in || 3600);
+    return res.redirect(`${ALLOWED_ORIGIN}/`);
+  } catch (err) {
+    return res.status(500).send(`OIDC callback error: ${err instanceof Error ? err.message : String(err)}`);
+  }
+});
+
+app.post('/eopd-api/auth/login', async (req, res) => {
+  try {
+    const { username, password } = req.body || {};
+    if (!username || !password) {
+      return res.status(400).json({ error: 'Username and password are required' });
+    }
+    if (!OPENEMR_CLIENT_ID) {
+      return res.status(500).json({ error: 'OPENEMR_CLIENT_ID is not configured on backend' });
+    }
+
+    const body = new URLSearchParams({
+      grant_type: 'password',
+      client_id: OPENEMR_CLIENT_ID,
+      client_secret: OPENEMR_CLIENT_SECRET,
+      username: String(username).trim(),
+      password: String(password),
+      user_role: 'users',
+      scope: OAUTH_SCOPE,
+    });
+
+    const tokRes = await fetch(`${OPENEMR_INTERNAL_URL}/oauth2/${OPENEMR_SITE}/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+    });
+    const tokData = await tokRes.json();
+    if (!tokRes.ok || !tokData.access_token) {
+      return res.status(401).json({
+        error: tokData.error_description || tokData.message || 'Invalid OpenEMR credentials',
+      });
+    }
+
+    const verified = await verifyJwtAndResolve(tokData.access_token);
+    setAuthCookies(res, tokData.access_token, tokData.refresh_token, tokData.expires_in || 3600);
+    return res.json({
+      user: verified.user,
+      jwt: {
+        alg: verified.protectedHeader.alg,
+        iss: verified.payload.iss,
+        sub: verified.payload.sub,
+        exp: verified.payload.exp,
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ error: `Login error: ${err instanceof Error ? err.message : String(err)}` });
+  }
+});
+
+app.get('/eopd-api/auth/me', requireAuth, (req, res) => {
+  res.json({
+    user: req.auth.user,
+    jwt: {
+      alg: req.auth.protectedHeader.alg,
+      iss: req.auth.payload.iss,
+      sub: req.auth.payload.sub,
+      exp: req.auth.payload.exp,
+    },
+  });
+});
+
+app.post('/eopd-api/auth/logout', (_req, res) => {
+  clearAuthCookies(res);
+  res.json({ ok: true });
+});
+
+// --- Public Onboarding Registration (unverified pending admin approval) ---
+app.post('/eopd-api/public/register-staff', async (req, res) => {
+  try {
+    const m = req.body;
+    const sanitized = {
+      ...m,
+      verified: false,
+      credentialsCreated: false,
+      credentialsShared: false,
+      consentSigned: false,
+    };
+    await pool.query(
+      'INSERT INTO eopd_staff (id, role, data) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE role = VALUES(role), data = VALUES(data)',
+      [sanitized.id, sanitized.role, JSON.stringify(sanitized)]
+    );
+    res.json({ ok: true, id: sanitized.id });
+  } catch (err) {
+    res.status(500).json({ error: String(err) });
+  }
+});
+
+// --- Protected Data Endpoints (RS256 JWT + Server-Side RBAC) ---
+
+app.get('/eopd-api/bootstrap', requireAuth, async (_req, res) => {
   try {
     res.json(await fetchBootstrap());
   } catch (err) {
@@ -72,7 +476,7 @@ app.get('/eopd-api/bootstrap', async (_req, res) => {
   }
 });
 
-app.put('/eopd-api/clinic', async (req, res) => {
+app.put('/eopd-api/clinic', requireAuth, requirePerm('clinic', 'update'), async (req, res) => {
   try {
     const clinic = req.body;
     await pool.query(
@@ -86,7 +490,7 @@ app.put('/eopd-api/clinic', async (req, res) => {
   }
 });
 
-app.post('/eopd-api/staff', async (req, res) => {
+app.post('/eopd-api/staff', requireAuth, requirePerm('staff_profiles', 'update'), async (req, res) => {
   try {
     const m = req.body;
     await pool.query(
@@ -99,7 +503,7 @@ app.post('/eopd-api/staff', async (req, res) => {
   }
 });
 
-app.post('/eopd-api/patients', async (req, res) => {
+app.post('/eopd-api/patients', requireAuth, requirePerm('patient_profile', 'create'), async (req, res) => {
   try {
     const p = req.body;
     await pool.query(
@@ -112,7 +516,7 @@ app.post('/eopd-api/patients', async (req, res) => {
   }
 });
 
-app.post('/eopd-api/patients/bulk', async (req, res) => {
+app.post('/eopd-api/patients/bulk', requireAuth, requirePerm('patient_profile', 'create'), async (req, res) => {
   try {
     const list = Array.isArray(req.body) ? req.body : [];
     for (const p of list) {
@@ -127,7 +531,14 @@ app.post('/eopd-api/patients/bulk', async (req, res) => {
   }
 });
 
-app.post('/eopd-api/visits', async (req, res) => {
+app.post('/eopd-api/visits', requireAuth, (req, res, next) => {
+  const role = req.auth?.user?.role;
+  const v = req.body;
+  if (hasAccess(role, 'patient_vitals', 'create') || (role === 'PHARMACIST' && v?.stage === 'Completed')) {
+    return next();
+  }
+  return res.status(403).json({ error: `Forbidden: role ${role || 'NONE'} cannot update visit` });
+}, async (req, res) => {
   try {
     const v = req.body;
     await pool.query(
@@ -140,7 +551,7 @@ app.post('/eopd-api/visits', async (req, res) => {
   }
 });
 
-app.post('/eopd-api/visits/bulk', async (req, res) => {
+app.post('/eopd-api/visits/bulk', requireAuth, requirePerm('patient_vitals', 'create'), async (req, res) => {
   try {
     const list = Array.isArray(req.body) ? req.body : [];
     for (const v of list) {
@@ -155,7 +566,7 @@ app.post('/eopd-api/visits/bulk', async (req, res) => {
   }
 });
 
-app.post('/eopd-api/inventory', async (req, res) => {
+app.post('/eopd-api/inventory', requireAuth, requirePerm('inventory', 'create'), async (req, res) => {
   try {
     const item = req.body;
     await pool.query(
@@ -168,7 +579,7 @@ app.post('/eopd-api/inventory', async (req, res) => {
   }
 });
 
-app.post('/eopd-api/inventory/bulk', async (req, res) => {
+app.post('/eopd-api/inventory/bulk', requireAuth, requirePerm('inventory', 'create'), async (req, res) => {
   try {
     const list = Array.isArray(req.body) ? req.body : [];
     for (const item of list) {
@@ -183,7 +594,7 @@ app.post('/eopd-api/inventory/bulk', async (req, res) => {
   }
 });
 
-app.delete('/eopd-api/inventory/:id', async (req, res) => {
+app.delete('/eopd-api/inventory/:id', requireAuth, requirePerm('inventory', 'delete'), async (req, res) => {
   try {
     await pool.query('DELETE FROM eopd_inventory WHERE id = ?', [req.params.id]);
     res.json({ inventory: await fetchAll('eopd_inventory') });
@@ -192,7 +603,7 @@ app.delete('/eopd-api/inventory/:id', async (req, res) => {
   }
 });
 
-app.post('/eopd-api/lab-catalog', async (req, res) => {
+app.post('/eopd-api/lab-catalog', requireAuth, requirePerm('lab_tests_catalog', 'create'), async (req, res) => {
   try {
     const item = req.body;
     await pool.query(
@@ -205,7 +616,7 @@ app.post('/eopd-api/lab-catalog', async (req, res) => {
   }
 });
 
-app.delete('/eopd-api/lab-catalog/:id', async (req, res) => {
+app.delete('/eopd-api/lab-catalog/:id', requireAuth, requirePerm('lab_tests_catalog', 'delete'), async (req, res) => {
   try {
     await pool.query('DELETE FROM eopd_lab_catalog WHERE id = ?', [req.params.id]);
     res.json({ labCatalog: await fetchAll('eopd_lab_catalog') });
@@ -214,7 +625,7 @@ app.delete('/eopd-api/lab-catalog/:id', async (req, res) => {
   }
 });
 
-app.post('/eopd-api/prescriptions', async (req, res) => {
+app.post('/eopd-api/prescriptions', requireAuth, requirePerm('e_prescription', 'create'), async (req, res) => {
   try {
     const rx = req.body;
     await pool.query(
@@ -227,7 +638,7 @@ app.post('/eopd-api/prescriptions', async (req, res) => {
   }
 });
 
-app.delete('/eopd-api/prescriptions/:id', async (req, res) => {
+app.delete('/eopd-api/prescriptions/:id', requireAuth, requirePerm('e_prescription', 'delete'), async (req, res) => {
   try {
     await pool.query('DELETE FROM eopd_prescriptions WHERE id = ?', [req.params.id]);
     res.json({ prescriptions: await fetchAll('eopd_prescriptions') });
@@ -236,7 +647,14 @@ app.delete('/eopd-api/prescriptions/:id', async (req, res) => {
   }
 });
 
-app.post('/eopd-api/lab-reports', async (req, res) => {
+app.post('/eopd-api/lab-reports', requireAuth, (req, res, next) => {
+  const role = req.auth?.user?.role;
+  const rep = req.body;
+  if (hasAccess(role, 'lab_report', 'create') || (role === 'DOCTOR' && rep?.status === 'Requested')) {
+    return next();
+  }
+  return res.status(403).json({ error: `Forbidden: role ${role || 'NONE'} cannot write lab_report` });
+}, async (req, res) => {
   try {
     const rep = req.body;
     await pool.query(
@@ -249,7 +667,7 @@ app.post('/eopd-api/lab-reports', async (req, res) => {
   }
 });
 
-app.post('/eopd-api/bills', async (req, res) => {
+app.post('/eopd-api/bills', requireAuth, requirePerm('billing', 'create'), async (req, res) => {
   try {
     const bill = req.body;
     await pool.query(
@@ -262,7 +680,7 @@ app.post('/eopd-api/bills', async (req, res) => {
   }
 });
 
-app.post('/eopd-api/alerts', async (req, res) => {
+app.post('/eopd-api/alerts', requireAuth, async (req, res) => {
   try {
     const a = req.body;
     await pool.query(
@@ -275,7 +693,7 @@ app.post('/eopd-api/alerts', async (req, res) => {
   }
 });
 
-app.post('/eopd-api/alerts/:id/ack', async (req, res) => {
+app.post('/eopd-api/alerts/:id/ack', requireAuth, async (req, res) => {
   try {
     const [rows] = await pool.query('SELECT data FROM eopd_alerts WHERE id = ?', [req.params.id]);
     if (rows.length > 0) {
@@ -291,5 +709,5 @@ app.post('/eopd-api/alerts/:id/ack', async (req, res) => {
 
 const port = Number(process.env.PORT || 4000);
 app.listen(port, () => {
-  console.log(`E-OPD live DB API listening on port ${port}`);
+  console.log(`E-OPD RS256-JWT DB API listening on port ${port}`);
 });

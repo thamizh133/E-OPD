@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Building2, CheckCircle2, ClipboardCheck, Database, KeyRound, LogIn, RefreshCw, ShieldCheck } from '../components/Icons';
+import { eopdDb } from '../api/eopdDbClient';
 import { useEopd } from '../context/EopdContext';
 import { ROLE_META, canEdit } from '../data/rbac';
 import { ClinicRegistration, Role } from '../types/eopd';
@@ -146,104 +147,86 @@ export const OpenEmrConnectionCard: React.FC = () => {
 };
 
 export const SignupLoginPage: React.FC = () => {
-  const { staff, loginUser, navigate } = useEopd();
+  const { loginWithJwt, navigate } = useEopd();
   const [username, setUsername] = useState('admin');
-  const [selectedRole, setSelectedRole] = useState<Role>('ADMIN');
+  const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [msg, setMsg] = useState('');
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setMsg('');
-    if (selectedRole === 'ADMIN') {
-      loginUser({
-        role: 'ADMIN',
-        name: username.trim() || 'Clinic Admin',
-        username: username.trim() || 'admin',
-      });
+    if (!username.trim() || !password) {
+      setMsg('Enter your OpenEMR username and password.');
       return;
     }
-
-    const q = username.trim().toLowerCase();
-    const roleStaff = staff.filter((s) => s.role === selectedRole);
-    const matched = roleStaff.find(
-      (s) => !q || (s.loginUsername || '').toLowerCase() === q || s.name.toLowerCase().includes(q)
-    );
-
-    if (!matched) {
-      setMsg(
-        `No ${ROLE_META[selectedRole].label} registered yet matching "${username || 'any'}". Register on ${ROLE_META[selectedRole].label} Signup first.`
-      );
-      return;
+    setSubmitting(true);
+    try {
+      await loginWithJwt(username.trim(), password);
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSubmitting(false);
     }
-    if (!matched.verified || !matched.consentSigned) {
-      setMsg('Account is pending Admin verification & individual consent. Redirecting to Approval Pending Page.');
-      navigate('Approval_Pending_Page');
-      return;
-    }
-    loginUser({
-      role: matched.role,
-      name: matched.name,
-      username: matched.loginUsername || matched.name,
-    });
   };
 
-  const verifiedStaff = staff.filter((s) => s.verified && s.consentSigned);
+  const sampleAccounts: { role: Role; username: string; label: string }[] = [
+    { role: 'ADMIN', username: 'admin', label: 'Admin (admin)' },
+    { role: 'DOCTOR', username: 'dr.arjun', label: 'Doctor (dr.arjun)' },
+    { role: 'NURSE', username: 'nurse.ananya', label: 'Nurse (nurse.ananya)' },
+    { role: 'LAB_TECH', username: 'lab.karthik', label: 'Lab Tech (lab.karthik)' },
+    { role: 'PHARMACIST', username: 'pharm.meera', label: 'Pharmacist (pharm.meera)' },
+  ];
 
   return (
     <div style={{ maxWidth: 680, margin: '12px auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: 20 }}>E-OPD · App Signup / Login</h2>
+            <h2 style={{ margin: 0, fontSize: 20 }}>E-OPD · RS256 JWT Sign In</h2>
             <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>
-              Sign in as an existing verified user or start a New Clinic / Staff Registration.
+              Authenticates against OpenEMR Identity Provider and stores an HttpOnly RS256 JWT session cookie.
             </p>
           </div>
-          <span className="badge flow-badge-FORMS">OpenEHR</span>
+          <span className="badge flow-badge-DOCTOR">RS256 JWT</span>
         </div>
 
         <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div className="field">
-            <label>Select Role</label>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {(Object.keys(ROLE_META) as Role[]).map((r) => (
-                <button
-                  type="button"
-                  key={r}
-                  onClick={() => setSelectedRole(r)}
-                  className={`btn btn-sm ${selectedRole === r ? 'btn-primary' : ''}`}
-                >
-                  {ROLE_META[r].label}
-                </button>
-              ))}
-            </div>
-          </div>
-
           <div className="form-grid">
             <div className="field">
-              <label>Login Username (issued by Admin)</label>
+              <label>OpenEMR Username</label>
               <input
+                required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="e.g. dr.onkar, nurse.ananya, lab.karthik, pharm.meera"
+                placeholder="e.g. admin, dr.arjun, nurse.ananya, lab.karthik, pharm.meera"
               />
             </div>
             <div className="field">
               <label>Password</label>
-              <input type="password" defaultValue="" placeholder="Enter password" />
+              <input
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter OpenEMR password"
+              />
             </div>
           </div>
 
           {msg && (
-            <div className="badge flow-badge-PENDING" style={{ padding: '8px 12px', borderRadius: 8, whiteSpace: 'normal' }}>
+            <div className="badge flow-badge-ALERT" style={{ padding: '8px 12px', borderRadius: 8, whiteSpace: 'normal' }}>
               {msg}
             </div>
           )}
 
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <button type="submit" className="btn btn-primary">
-              <LogIn size={15} /> Login as {ROLE_META[selectedRole].shortLabel}
+            <button type="submit" disabled={submitting} className="btn btn-primary">
+              <LogIn size={15} /> {submitting ? 'Verifying JWT...' : 'Sign In with RS256 JWT'}
             </button>
+            <a href={eopdDb.auth.authorizeUrl} className="btn flow-badge-FORMS" style={{ textDecoration: 'none' }}>
+              <ShieldCheck size={15} /> Sign in with OpenEMR SSO (PKCE)
+            </a>
             <button
               type="button"
               className="btn"
@@ -256,27 +239,18 @@ export const SignupLoginPage: React.FC = () => {
       </div>
 
       <div className="card">
-        <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8 }}>Verified Accounts (1-Click Sign In)</div>
+        <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8 }}>
+          OpenEMR Provisioned Role Accounts (click to pre-fill username)
+        </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-          <button
-            className="btn btn-sm flow-badge-ADMIN"
-            onClick={() => loginUser({ role: 'ADMIN', name: 'Clinic Admin', username: 'admin' })}
-          >
-            Admin (admin)
-          </button>
-          {verifiedStaff.map((s) => (
+          {sampleAccounts.map((acc) => (
             <button
-              key={s.id}
-              className={`btn btn-sm ${ROLE_META[s.role].badgeClass}`}
-              onClick={() =>
-                loginUser({
-                  role: s.role,
-                  name: s.name,
-                  username: s.loginUsername || s.name,
-                })
-              }
+              key={acc.username}
+              type="button"
+              className={`btn btn-sm ${ROLE_META[acc.role].badgeClass}`}
+              onClick={() => setUsername(acc.username)}
             >
-              {s.name} ({ROLE_META[s.role].shortLabel})
+              {acc.label}
             </button>
           ))}
         </div>

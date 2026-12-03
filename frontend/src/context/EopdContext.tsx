@@ -24,7 +24,7 @@ import {
   VisitStage,
 } from '../types/eopd';
 import { PAGE_ROUTES, ROLE_META, resolvePageFromPath } from '../data/rbac';
-import { eopdDb } from '../api/eopdDbClient';
+import { JwtMeta, eopdDb } from '../api/eopdDbClient';
 import {
   DEFAULT_DISEASE_HISTORY_TEMPLATE,
   INITIAL_CLINIC,
@@ -46,22 +46,12 @@ interface PersistedState {
 }
 
 const AUTH_STORAGE_KEY = 'eopd_openemr_auth_v1';
-const SESSION_STORAGE_KEY = 'eopd_session_v1';
 
 export interface SessionUser {
   role: Role;
   name: string;
   username: string;
-}
-
-function loadSessionUser(): SessionUser | null {
-  try {
-    const raw = localStorage.getItem(SESSION_STORAGE_KEY);
-    if (raw) return JSON.parse(raw) as SessionUser;
-  } catch {
-    // ignore
-  }
-  return null;
+  openemrSub?: string;
 }
 
 const DEFAULT_OPENEMR_STATE: OpenEmrConnectionState = {
@@ -69,7 +59,7 @@ const DEFAULT_OPENEMR_STATE: OpenEmrConnectionState = {
   baseUrl: import.meta.env.VITE_OPENEMR_TARGET || 'http://localhost:8300',
   site: 'default',
   clientId: import.meta.env.VITE_OPENEMR_CLIENT_ID || '',
-  clientSecret: import.meta.env.VITE_OPENEMR_CLIENT_SECRET || '',
+  clientSecret: '',
   username: 'admin',
   accessToken: '',
   refreshToken: '',
@@ -89,16 +79,14 @@ function loadOpenEmrAuth(): OpenEmrConnectionState {
   return DEFAULT_OPENEMR_STATE;
 }
 
-function loadInitialState(sessionUser: SessionUser | null): PersistedState {
+function loadInitialState(): PersistedState {
   const pathPage =
     typeof window !== 'undefined' && window.location.pathname && window.location.pathname !== '/'
       ? resolvePageFromPath(window.location.pathname)
-      : sessionUser
-        ? ROLE_META[sessionUser.role].defaultPage
-        : 'Signup_Login';
+      : 'Signup_Login';
 
   return {
-    currentRole: sessionUser?.role || 'ADMIN',
+    currentRole: 'ADMIN',
     currentPage: pathPage,
     clinic: INITIAL_CLINIC,
     staff: [],
@@ -115,6 +103,8 @@ function loadInitialState(sessionUser: SessionUser | null): PersistedState {
 
 interface EopdContextValue extends PersistedState {
   loggedInUser: SessionUser | null;
+  jwtMeta: JwtMeta | null;
+  authChecking: boolean;
   openemr: OpenEmrConnectionState;
   syncing: boolean;
   selectedPatientMrn: string;
@@ -128,6 +118,7 @@ interface EopdContextValue extends PersistedState {
   setSelectedPrescriptionId: (id: string) => void;
   setSelectedLabReportId: (id: string) => void;
   navigate: (page: PageId) => void;
+  loginWithJwt: (username: string, password: string) => Promise<void>;
   loginUser: (user: SessionUser, targetPage?: PageId) => void;
   logoutUser: () => void;
   switchRole: (role: Role, redirect?: boolean) => void;
@@ -180,8 +171,10 @@ interface EopdContextValue extends PersistedState {
 const EopdContext = createContext<EopdContextValue | null>(null);
 
 export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [loggedInUser, setLoggedInUser] = useState<SessionUser | null>(loadSessionUser);
-  const [state, setState] = useState<PersistedState>(() => loadInitialState(loadSessionUser()));
+  const [loggedInUser, setLoggedInUser] = useState<SessionUser | null>(null);
+  const [jwtMeta, setJwtMeta] = useState<JwtMeta | null>(null);
+  const [authChecking, setAuthChecking] = useState(true);
+  const [state, setState] = useState<PersistedState>(() => loadInitialState());
   const [openemr, setOpenemr] = useState<OpenEmrConnectionState>(loadOpenEmrAuth);
   const [syncing, setSyncing] = useState(false);
 
@@ -217,20 +210,31 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
-    void reloadFromDb();
-  }, []);
-
-  useEffect(() => {
-    try {
-      if (loggedInUser) {
-        localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(loggedInUser));
-      } else {
-        localStorage.removeItem(SESSION_STORAGE_KEY);
+    let active = true;
+    void (async () => {
+      try {
+        const me = await eopdDb.auth.me();
+        if (!active) return;
+        setLoggedInUser(me.user);
+        setJwtMeta(me.jwt);
+        setState((prev) => ({
+          ...prev,
+          currentRole: me.user.role,
+          currentPage: prev.currentPage === 'Signup_Login' ? ROLE_META[me.user.role].defaultPage : prev.currentPage,
+        }));
+        await reloadFromDb();
+      } catch {
+        if (!active) return;
+        setLoggedInUser(null);
+        setJwtMeta(null);
+      } finally {
+        if (active) setAuthChecking(false);
       }
-    } catch {
-      // ignore
-    }
-  }, [loggedInUser]);
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -257,6 +261,23 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setState((prev) => ({ ...prev, currentPage: page }));
   };
 
+  const loginWithJwt = async (username: string, password: string) => {
+    const res = await eopdDb.auth.login(username, password);
+    setLoggedInUser(res.user);
+    setJwtMeta(res.jwt);
+    const nextPage = ROLE_META[res.user.role].defaultPage;
+    const targetPath = PAGE_ROUTES[nextPage];
+    if (typeof window !== 'undefined' && window.location.pathname !== targetPath) {
+      window.history.pushState(null, '', targetPath);
+    }
+    setState((prev) => ({
+      ...prev,
+      currentRole: res.user.role,
+      currentPage: nextPage,
+    }));
+    await reloadFromDb();
+  };
+
   const loginUser = (user: SessionUser, targetPage?: PageId) => {
     const nextPage = targetPage || ROLE_META[user.role].defaultPage;
     setLoggedInUser(user);
@@ -272,15 +293,14 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logoutUser = () => {
+    void eopdDb.auth.logout().catch(() => {});
     setLoggedInUser(null);
+    setJwtMeta(null);
     const targetPath = PAGE_ROUTES.Signup_Login;
     if (typeof window !== 'undefined' && window.location.pathname !== targetPath) {
       window.history.pushState(null, '', targetPath);
     }
-    setState((prev) => ({
-      ...prev,
-      currentPage: 'Signup_Login',
-    }));
+    setState(() => loadInitialState());
   };
 
   const switchRole = (role: Role, redirect = true) => {
@@ -750,6 +770,10 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
         staff: exists ? prev.staff.map((s) => (s.id === member.id ? member : s)) : [...prev.staff, member],
       };
     });
+    if (!loggedInUser) {
+      void eopdDb.publicRegisterStaff(member).catch(() => {});
+      return;
+    }
     void eopdDb
       .upsertStaff(member)
       .then((res) => setState((prev) => ({ ...prev, staff: res.staff })))
@@ -1456,6 +1480,8 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         ...state,
         loggedInUser,
+        jwtMeta,
+        authChecking,
         openemr,
         syncing,
         selectedPatientMrn,
@@ -1469,6 +1495,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setSelectedPrescriptionId,
         setSelectedLabReportId,
         navigate,
+        loginWithJwt,
         loginUser,
         logoutUser,
         switchRole,
