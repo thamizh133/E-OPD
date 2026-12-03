@@ -174,7 +174,8 @@ export async function registerOpenEmrClient(site = 'default'): Promise<{
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       application_type: 'private',
-      redirect_uris: ['https://localhost:5173/callback'],
+      grant_types: ['authorization_code', 'password', 'refresh_token'],
+      redirect_uris: ['http://localhost:5173/callback'],
       client_name: 'E-OPD Clinical Workflow Frontend',
       token_endpoint_auth_method: 'client_secret_post',
       contacts: ['admin@localhost'],

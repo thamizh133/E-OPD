@@ -48,6 +48,7 @@ export interface ClinicRegistration {
     otherStaff: number;
   };
   doctorCount: number;
+  doctorNames?: string[];
   pharmacyDIN: string;
   gstin: string;
   inventoryMode: 'Self Made Inventory' | 'Inventory assistance';
@@ -236,8 +237,10 @@ export interface LabReport {
   printedTime: string;
   instrumentName: string;
   labName: string;
+  labLogoDataUrl?: string;
   labAddress: string;
   labPhone: string;
+  otherHeaders?: string;
   testMode: 'Grouped' | 'Individual';
   testName: string;
   results: LabResultRow[];

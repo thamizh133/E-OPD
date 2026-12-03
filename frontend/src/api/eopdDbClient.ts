@@ -1,0 +1,80 @@
+import {
+  AlertDialogue,
+  BillRecord,
+  ClinicRegistration,
+  EPrescription,
+  InventoryItem,
+  LabReport,
+  LabTestCatalogItem,
+  Patient,
+  StaffMember,
+  VisitEntry,
+} from '../types/eopd';
+
+export interface EopdBootstrapPayload {
+  clinic: ClinicRegistration | null;
+  staff: StaffMember[];
+  patients: Patient[];
+  visits: VisitEntry[];
+  inventory: InventoryItem[];
+  labCatalog: LabTestCatalogItem[];
+  prescriptions: EPrescription[];
+  labReports: LabReport[];
+  bills: BillRecord[];
+  alerts: AlertDialogue[];
+}
+
+const API_BASE = '/eopd-api';
+
+async function dbFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+    },
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || `E-OPD DB API failed (${res.status})`);
+  }
+  return data as T;
+}
+
+export const eopdDb = {
+  bootstrap: () => dbFetch<EopdBootstrapPayload>('/bootstrap'),
+  saveClinic: (clinic: ClinicRegistration) =>
+    dbFetch<{ clinic: ClinicRegistration }>('/clinic', { method: 'PUT', body: JSON.stringify(clinic) }),
+  upsertStaff: (member: StaffMember) =>
+    dbFetch<{ staff: StaffMember[] }>('/staff', { method: 'POST', body: JSON.stringify(member) }),
+  upsertPatient: (patient: Patient) =>
+    dbFetch<{ patients: Patient[] }>('/patients', { method: 'POST', body: JSON.stringify(patient) }),
+  bulkPatients: (patients: Patient[]) =>
+    dbFetch<{ patients: Patient[] }>('/patients/bulk', { method: 'POST', body: JSON.stringify(patients) }),
+  upsertVisit: (visit: VisitEntry) =>
+    dbFetch<{ visits: VisitEntry[] }>('/visits', { method: 'POST', body: JSON.stringify(visit) }),
+  bulkVisits: (visits: VisitEntry[]) =>
+    dbFetch<{ visits: VisitEntry[] }>('/visits/bulk', { method: 'POST', body: JSON.stringify(visits) }),
+  upsertInventory: (item: InventoryItem) =>
+    dbFetch<{ inventory: InventoryItem[] }>('/inventory', { method: 'POST', body: JSON.stringify(item) }),
+  bulkInventory: (items: InventoryItem[]) =>
+    dbFetch<{ inventory: InventoryItem[] }>('/inventory/bulk', { method: 'POST', body: JSON.stringify(items) }),
+  deleteInventory: (id: string) =>
+    dbFetch<{ inventory: InventoryItem[] }>(`/inventory/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  upsertLabCatalog: (item: LabTestCatalogItem) =>
+    dbFetch<{ labCatalog: LabTestCatalogItem[] }>('/lab-catalog', { method: 'POST', body: JSON.stringify(item) }),
+  deleteLabCatalog: (id: string) =>
+    dbFetch<{ labCatalog: LabTestCatalogItem[] }>(`/lab-catalog/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  upsertPrescription: (rx: EPrescription) =>
+    dbFetch<{ prescriptions: EPrescription[] }>('/prescriptions', { method: 'POST', body: JSON.stringify(rx) }),
+  deletePrescription: (id: string) =>
+    dbFetch<{ prescriptions: EPrescription[] }>(`/prescriptions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  upsertLabReport: (rep: LabReport) =>
+    dbFetch<{ labReports: LabReport[] }>('/lab-reports', { method: 'POST', body: JSON.stringify(rep) }),
+  saveBill: (bill: BillRecord) =>
+    dbFetch<{ bills: BillRecord[] }>('/bills', { method: 'POST', body: JSON.stringify(bill) }),
+  addAlert: (alert: AlertDialogue) =>
+    dbFetch<{ alerts: AlertDialogue[] }>('/alerts', { method: 'POST', body: JSON.stringify(alert) }),
+  ackAlert: (id: string) =>
+    dbFetch<{ alerts: AlertDialogue[] }>(`/alerts/${encodeURIComponent(id)}/ack`, { method: 'POST' }),
+};

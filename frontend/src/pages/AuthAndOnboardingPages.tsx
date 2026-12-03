@@ -66,10 +66,10 @@ export const OpenEmrConnectionCard: React.FC = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
         <div>
           <h3 style={{ margin: 0, fontSize: 16, display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Database size={16} /> OpenEMR Backend Connection (Docker: localhost:8443)
+            <Database size={16} /> OpenEMR Backend Connection (Docker: localhost:8300)
           </h3>
           <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
-            Proxied via <code>/openemr-proxy</code> → <code>https://localhost:8443</code> (OAuth2 + Standard REST API).
+            Proxied via <code>/openemr-proxy</code> → <code>http://localhost:8300</code> (OAuth2 + Standard REST API).
           </p>
         </div>
         <span className={`badge ${openemr.connected ? 'flow-badge-DOCTOR' : 'flow-badge-PENDING'}`}>
@@ -137,9 +137,9 @@ export const OpenEmrConnectionCard: React.FC = () => {
       </form>
 
       <div style={{ marginTop: 12, padding: 10, borderRadius: 8, background: 'var(--bg-muted)', fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-        <strong>One-time OpenEMR Setup (at https://localhost:8443):</strong> Log in as <code>admin</code> / <code>pass</code> → go to{' '}
+        <strong>One-time OpenEMR Setup (at http://localhost:8300):</strong> Log in as <code>admin</code> / <code>pass</code> → go to{' '}
         <b>Administration → Config → Connectors</b> → enable <b>OpenEMR Standard REST API</b>, set <b>OAuth2 Password Grant</b> to <b>On</b>, set{' '}
-        <b>Site Address</b> to <code>https://localhost:8443</code>, and click <b>Save</b>.
+        <b>Site Address</b> to <code>http://localhost:8300</code>, and click <b>Save</b>.
       </div>
     </div>
   );
@@ -427,10 +427,40 @@ export const ClinicRegistrationPage: React.FC = () => {
             />
           </div>
           <div className="field">
-            <label>9. Number of Doctors</label>
-            <input type="number" min={1} value={form.doctorCount} onChange={(e) => setForm({ ...form, doctorCount: Number(e.target.value) })} />
+            <label>9. Number of Doctors (Register for each doctor name)</label>
+            <input
+              type="number"
+              min={1}
+              max={25}
+              value={form.doctorCount}
+              onChange={(e) => {
+                const count = Math.max(1, Number(e.target.value) || 1);
+                const prevNames = form.doctorNames || [];
+                const nextNames = Array.from({ length: count }, (_, i) => prevNames[i] || '');
+                setForm({ ...form, doctorCount: count, doctorNames: nextNames });
+              }}
+            />
           </div>
         </div>
+
+        {form.doctorCount > 0 && (
+          <div className="form-grid">
+            {Array.from({ length: form.doctorCount }, (_, idx) => (
+              <div className="field" key={`doc-name-${idx}`}>
+                <label>9.{idx + 1} Doctor {idx + 1} Name</label>
+                <input
+                  value={(form.doctorNames || [])[idx] || ''}
+                  onChange={(e) => {
+                    const next = Array.from({ length: form.doctorCount }, (_, i) => (form.doctorNames || [])[i] || '');
+                    next[idx] = e.target.value;
+                    setForm({ ...form, doctorNames: next });
+                  }}
+                  placeholder={`Dr. Name ${idx + 1}`}
+                />
+              </div>
+            ))}
+          </div>
+        )}
 
         <div className="form-grid">
           <div className="field">
@@ -479,7 +509,10 @@ export const ClinicRegistrationPage: React.FC = () => {
 export const ApprovalPendingPage: React.FC = () => {
   const { loggedInUser, currentRole, clinic, staff, approveClinic, verifyAndCreateCredentials, signStaffConsent, navigate } = useEopd();
   const [usernames, setUsernames] = useState<Record<string, string>>({});
+  const [consentTargetId, setConsentTargetId] = useState<string | null>(null);
+  const [consentAgreed, setConsentAgreed] = useState(false);
   const isAdminSession = Boolean(loggedInUser && currentRole === 'ADMIN');
+  const consentMember = staff.find((s) => s.id === consentTargetId);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -583,8 +616,14 @@ export const ApprovalPendingPage: React.FC = () => {
                         <ClipboardCheck size={11} /> Consent Signed
                       </span>
                     ) : (
-                      <button className="btn btn-sm flow-badge-PENDING" onClick={() => signStaffConsent(m.id)}>
-                        <ClipboardCheck size={12} /> Sign Individual Consent
+                      <button
+                        className="btn btn-sm flow-badge-PENDING"
+                        onClick={() => {
+                          setConsentAgreed(false);
+                          setConsentTargetId(m.id);
+                        }}
+                      >
+                        <ClipboardCheck size={12} /> Open Consent Form
                       </button>
                     )}
                   </td>
@@ -594,6 +633,44 @@ export const ApprovalPendingPage: React.FC = () => {
           </table>
         </div>
       </div>
+
+      {consentMember && (
+        <div className="card" style={{ border: '2px solid #e3c800' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+            <strong style={{ fontSize: 15 }}>Individual Team Consent Form — {consentMember.name}</strong>
+            <span className="badge flow-badge-PENDING">CONSENT FORM</span>
+          </div>
+          <div style={{ fontSize: 13, lineHeight: 1.6, background: 'var(--bg-muted)', padding: 12, borderRadius: 8, marginBottom: 12 }}>
+            <div><strong>Establishment:</strong> {clinic.establishmentName} ({clinic.establishmentRegNumber || 'Pending Reg'})</div>
+            <div><strong>Team Member:</strong> {consentMember.name} · Role: <b>{ROLE_META[consentMember.role].label}</b> · Degree: {consentMember.degree}</div>
+            <div><strong>Login Username:</strong> {consentMember.loginUsername || 'Pending Admin issuance'}</div>
+            <p style={{ margin: '8px 0 0' }}>
+              I hereby confirm that my submitted degree/registration/experience details are accurate, and I consent to operate under{' '}
+              <b>{clinic.establishmentName}</b>&apos;s E-OPD clinical workflow, role-based access controls, and patient data privacy standards.
+            </p>
+          </div>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, marginBottom: 12 }}>
+            <input type="checkbox" checked={consentAgreed} onChange={(e) => setConsentAgreed(e.target.checked)} />
+            I have read and agree to the E-OPD Individual Consent terms.
+          </label>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              className="btn btn-sm btn-primary"
+              disabled={!consentAgreed}
+              onClick={() => {
+                signStaffConsent(consentMember.id);
+                setConsentTargetId(null);
+                setConsentAgreed(false);
+              }}
+            >
+              <ClipboardCheck size={13} /> Accept & Sign Consent
+            </button>
+            <button className="btn btn-sm" onClick={() => setConsentTargetId(null)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
@@ -632,6 +709,11 @@ export const ClinicProfilePage: React.FC = () => {
           <span style={{ fontSize: 12 }}>
             {clinic.staffCounts.nurses} Nurses · {clinic.staffCounts.labTechs} Lab · {clinic.staffCounts.pharmacists} Pharm
           </span>
+          {clinic.doctorNames && clinic.doctorNames.filter(Boolean).length > 0 && (
+            <span style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
+              Doctors: {clinic.doctorNames.filter(Boolean).join(', ')}
+            </span>
+          )}
         </div>
         <div className="kpi-card">
           <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Bio-Waste Disposal</span>
@@ -679,10 +761,10 @@ export const SettingsPage: React.FC = () => {
 
         <div style={{ paddingTop: 10, borderTop: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-            Clear all locally cached E-OPD records in this browser.
+            Refresh all E-OPD records directly from the live MariaDB backend.
           </span>
-          <button className="btn btn-sm btn-danger" onClick={resetDemoData}>
-            <RefreshCw size={13} /> Clear Local Data
+          <button className="btn btn-sm btn-primary" onClick={resetDemoData}>
+            <RefreshCw size={13} /> Reload from DB
           </button>
         </div>
       </div>

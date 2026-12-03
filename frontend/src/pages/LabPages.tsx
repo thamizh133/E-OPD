@@ -302,6 +302,34 @@ export const LabReportCreatePage: React.FC = () => {
             <label>Reviewing Doctor Name</label>
             <input disabled={!allowed} value={draft.doctorName} onChange={(e) => setDraft({ ...draft, doctorName: e.target.value })} />
           </div>
+          <div className="field">
+            <label>LAB Logo (Picture)</label>
+            <input
+              type="file"
+              accept="image/*"
+              disabled={!allowed}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = () => {
+                  if (typeof reader.result === 'string') {
+                    setDraft((prev) => (prev ? { ...prev, labLogoDataUrl: reader.result as string } : prev));
+                  }
+                };
+                reader.readAsDataURL(file);
+              }}
+            />
+          </div>
+          <div className="field">
+            <label>Other Headers (Optional)</label>
+            <input
+              disabled={!allowed}
+              value={draft.otherHeaders || ''}
+              onChange={(e) => setDraft({ ...draft, otherHeaders: e.target.value })}
+              placeholder="e.g. NABL Accredited · ISO 15189"
+            />
+          </div>
         </div>
 
         <div style={{ overflowX: 'auto' }}>
@@ -439,10 +467,18 @@ export const LabReportPrintPage: React.FC = () => {
       {/* Printable Pathology Report matching sample 313qH6Ex5Hxromn8UAew-32 */}
       <div className="print-sheet">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '4px solid #0369a1', paddingBottom: 12, marginBottom: 14 }}>
-          <div>
-            <div style={{ fontSize: 20, fontWeight: 800, color: '#0369a1' }}>{report.labName}</div>
-            <div style={{ fontSize: 12, color: '#475569' }}>Accurate | Caring | Instant</div>
-            <div style={{ fontSize: 11.5 }}>{report.labAddress}</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            {report.labLogoDataUrl && (
+              <img src={report.labLogoDataUrl} alt="Lab Logo" style={{ height: 48, width: 48, objectFit: 'contain', borderRadius: 6 }} />
+            )}
+            <div>
+              <div style={{ fontSize: 20, fontWeight: 800, color: '#0369a1' }}>{report.labName}</div>
+              <div style={{ fontSize: 12, color: '#475569' }}>Accurate | Caring | Instant</div>
+              <div style={{ fontSize: 11.5 }}>{report.labAddress}</div>
+              {report.otherHeaders && (
+                <div style={{ fontSize: 11.5, fontWeight: 600, color: '#0f766e' }}>{report.otherHeaders}</div>
+              )}
+            </div>
           </div>
           <div style={{ textAlign: 'right', fontSize: 12 }}>
             <div>Ph: {report.labPhone}</div>
