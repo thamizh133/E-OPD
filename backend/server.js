@@ -1,11 +1,15 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
+import rateLimit from 'express-rate-limit';
+import helmet from 'helmet';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import mysql from 'mysql2/promise';
 
 const app = express();
+app.set('trust proxy', 1);
 
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'http://localhost:5173';
 const OPENEMR_INTERNAL_URL = process.env.OPENEMR_INTERNAL_URL || 'http://memotrack-openemr-1';
@@ -20,6 +24,7 @@ const COOKIE_SECURE = process.env.COOKIE_SECURE === 'true';
 const OAUTH_SCOPE =
   'openid offline_access api:oemr user/patient.read user/patient.write user/encounter.read user/encounter.write user/vital.read user/vital.write user/facility.read user/facility.write';
 
+app.use(helmet());
 app.use(
   cors({
     origin: ALLOWED_ORIGIN,
@@ -28,6 +33,26 @@ app.use(
 );
 app.use(cookieParser());
 app.use(express.json({ limit: '10mb' }));
+
+app.use((req, res, next) => {
+  const start = Date.now();
+  res.on('finish', () => {
+    const ms = Date.now() - start;
+    const who = req.auth?.user ? ` [${req.auth.user.username}:${req.auth.user.role}]` : '';
+    console.log(`${new Date().toISOString()} "${req.method} ${req.originalUrl}" ${res.statusCode} ${ms}ms${who}`);
+  });
+  next();
+});
+
+const authLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many authentication attempts, please try again in a minute.' },
+});
+app.use('/eopd-api/auth/login', authLimiter);
+app.use('/eopd-api/public', authLimiter);
 
 const pool = mysql.createPool({
   host: process.env.DB_HOST || 'db',
@@ -707,7 +732,35 @@ app.post('/eopd-api/alerts/:id/ack', requireAuth, async (req, res) => {
   }
 });
 
+async function initSchema() {
+  const sql = fs.readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
+  const statements = sql
+    .split(';')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  for (let attempt = 1; attempt <= 15; attempt++) {
+    try {
+      for (const stmt of statements) {
+        await pool.query(stmt);
+      }
+      console.log('E-OPD MariaDB schema verified');
+      return;
+    } catch (err) {
+      console.warn(`DB schema init attempt ${attempt}/15 waiting...`, err instanceof Error ? err.message : err);
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+  }
+  throw new Error('Could not initialize MariaDB schema');
+}
+
 const port = Number(process.env.PORT || 4000);
-app.listen(port, () => {
-  console.log(`E-OPD RS256-JWT DB API listening on port ${port}`);
-});
+initSchema()
+  .then(() => {
+    app.listen(port, () => {
+      console.log(`E-OPD RS256-JWT DB API listening on port ${port}`);
+    });
+  })
+  .catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });

@@ -1,44 +1,107 @@
 services:
   mysql:
-    restart: always
-    image: mariadb:lts
-    command: ['mariadbd', '--character-set-server=utf8mb4']
+    restart: unless-stopped
+    image: mariadb:11.4
+    command: ['mariadbd', '--character-set-server=utf8mb4', '--collation-server=utf8mb4_unicode_ci']
     volumes:
       - databasevolume:/var/lib/mysql
     environment:
-      MYSQL_ROOT_PASSWORD: root
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASS:?Set MYSQL_ROOT_PASS in .env}
+      MYSQL_DATABASE: openemr
+      MYSQL_USER: ${MYSQL_USER:-openemr}
+      MYSQL_PASSWORD: ${MYSQL_PASS:?Set MYSQL_PASS in .env}
     healthcheck:
-      test:
-        - CMD
-        - /usr/local/bin/healthcheck.sh
-        - --su-mysql
-        - --connect
-        - --innodb_initialized
+      test: ['CMD', '/usr/local/bin/healthcheck.sh', '--su-mysql', '--connect', '--innodb_initialized']
       start_period: 1m
       start_interval: 10s
       interval: 10s
       timeout: 5s
       retries: 10
+    networks:
+      - eopd_internal
 
   openemr:
-    restart: always
-    image: openemr/openemr:latest
+    restart: unless-stopped
+    image: openemr/openemr:8.5.0
     ports:
-      - "8080:80"
-      - "8443:443"
+      - '${OPENEMR_PORT:-8300}:80'
     volumes:
       - logvolume01:/var/log
       - sitevolume:/var/www/localhost/htdocs/openemr/sites
     environment:
       MYSQL_HOST: mysql
-      MYSQL_ROOT_PASS: root
-      MYSQL_USER: openemr
-      MYSQL_PASS: openemr
-      OE_USER: admin
-      OE_PASS: pass
+      MYSQL_ROOT_PASS: ${MYSQL_ROOT_PASS:?Set MYSQL_ROOT_PASS in .env}
+      MYSQL_USER: ${MYSQL_USER:-openemr}
+      MYSQL_PASS: ${MYSQL_PASS:?Set MYSQL_PASS in .env}
+      OE_USER: ${OE_USER:-admin}
+      OE_PASS: ${OE_PASS:?Set OE_PASS in .env}
     depends_on:
       mysql:
         condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -fsS http://localhost:80/interface/login/login.php || exit 1']
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
+    networks:
+      - eopd_internal
+
+  eopd-api:
+    restart: unless-stopped
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      PORT: 4000
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USER: ${MYSQL_USER:-openemr}
+      DB_PASSWORD: ${MYSQL_PASS:?Set MYSQL_PASS in .env}
+      DB_NAME: openemr
+      ALLOWED_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN in .env}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      OPENEMR_SITE: ${OPENEMR_SITE:-default}
+      OPENEMR_INTERNAL_URL: http://openemr
+      OPENEMR_PUBLIC_URL: ${OPENEMR_PUBLIC_URL:?Set OPENEMR_PUBLIC_URL in .env}
+      OPENEMR_CLIENT_ID: ${OPENEMR_CLIENT_ID:-}
+      OPENEMR_CLIENT_SECRET: ${OPENEMR_CLIENT_SECRET:-}
+    depends_on:
+      mysql:
+        condition: service_healthy
+      openemr:
+        condition: service_started
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://localhost:4000/eopd-api/health || exit 1']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - eopd_internal
+
+  frontend:
+    restart: unless-stopped
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_OPENEMR_TARGET: /openemr-proxy
+        VITE_OPENEMR_CLIENT_ID: ${OPENEMR_CLIENT_ID:-}
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - '${APP_PORT:-80}:80'
+    depends_on:
+      eopd-api:
+        condition: service_healthy
+    networks:
+      - eopd_internal
+
+networks:
+  eopd_internal:
+    driver: bridge
 
 volumes:
   logvolume01: {}

@@ -136,7 +136,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         <header className="topbar">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <strong style={{ fontSize: 16 }}>E-OPD</strong>
-            <span className="badge">OpenEMR</span>
+            <span className="badge">Clinical Portal</span>
             <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{PAGE_ROUTES[currentPage]}</span>
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -179,7 +179,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               <span className="badge">{roleMeta.shortLabel}</span>
             </div>
             <div style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4, marginTop: 4 }}>
-              <Database size={11} /> {openemr.connected ? 'OpenEMR API Live' : 'OpenEMR · Local Mode'}
+              <Database size={11} /> {openemr.connected ? 'EHR Sync Live' : 'Clinical Database'}
             </div>
           </div>
           {mobileMenuOpen && (
@@ -280,10 +280,10 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 className="btn btn-sm"
                 disabled={syncing}
                 onClick={() => (openemr.connected ? syncFromOpenEmr().catch(() => navigate('Settings_Page')) : navigate('Settings_Page'))}
-                title={openemr.connected ? 'Sync from OpenEMR' : 'Connect to OpenEMR Backend'}
+                title={openemr.connected ? 'Sync EHR Records' : 'Configure EHR Sync'}
               >
                 <Database size={13} />
-                <span>{syncing ? 'Syncing...' : openemr.connected ? 'OpenEMR Live' : 'Connect OpenEMR'}</span>
+                <span>{syncing ? 'Syncing...' : openemr.connected ? 'EHR Sync Live' : 'EHR Sync'}</span>
               </button>
             )}
 

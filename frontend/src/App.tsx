@@ -83,7 +83,7 @@ const PageRouter: React.FC = () => {
   if (authChecking) {
     return (
       <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', color: 'var(--text-secondary)' }}>
-        Verifying RS256 JWT session...
+        Verifying session...
       </div>
     );
   }

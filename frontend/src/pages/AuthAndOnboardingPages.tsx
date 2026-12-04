@@ -1,146 +1,46 @@
 import React, { useState } from 'react';
 import { Building2, CheckCircle2, ClipboardCheck, Database, KeyRound, LogIn, RefreshCw, ShieldCheck } from '../components/Icons';
-import { eopdDb } from '../api/eopdDbClient';
 import { useEopd } from '../context/EopdContext';
 import { ROLE_META, canEdit } from '../data/rbac';
-import { ClinicRegistration, Role } from '../types/eopd';
+import { ClinicRegistration } from '../types/eopd';
 
-export const OpenEmrConnectionCard: React.FC = () => {
-  const { openemr, syncing, checkOpenEmrServer, registerOAuthClient, connectOpenEmr, disconnectOpenEmr, syncFromOpenEmr } = useEopd();
-  const [site, setSite] = useState(openemr.site || 'default');
-  const [username, setUsername] = useState(openemr.username || 'admin');
-  const [password, setPassword] = useState('pass');
-  const [clientId, setClientId] = useState(openemr.clientId || '');
-  const [clientSecret, setClientSecret] = useState(openemr.clientSecret || '');
-  const [statusMsg, setStatusMsg] = useState('');
-  const [errorMsg, setErrorMsg] = useState('');
+export const SystemStatusCard: React.FC = () => {
+  const { resetDemoData } = useEopd();
+  const [status, setStatus] = useState<'checking' | 'connected' | 'error'>('connected');
 
-  const handleTest = async () => {
-    setErrorMsg('');
-    setStatusMsg('');
+  const checkHealth = async () => {
+    setStatus('checking');
     try {
-      const info = await checkOpenEmrServer(site);
-      setStatusMsg(`OpenEMR Docker reachable (${info.scopesCount} OAuth2 scopes advertised).`);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  const handleRegister = async () => {
-    setErrorMsg('');
-    setStatusMsg('');
-    try {
-      const reg = await registerOAuthClient(site);
-      setClientId(reg.clientId);
-      setClientSecret(reg.clientSecret);
-      setStatusMsg('OAuth2 Client registered on OpenEMR. Now click Connect & Sync (if approval is enabled in OpenEMR, approve the client under Administration > System > API Clients first).');
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  const handleConnect = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg('');
-    setStatusMsg('');
-    try {
-      await connectOpenEmr({ username, password, clientId, clientSecret, site });
-      setStatusMsg('Connected to OpenEMR REST API and synced Patients, Facilities & Drugs.');
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  const handleSync = async () => {
-    setErrorMsg('');
-    setStatusMsg('');
-    try {
-      const res = await syncFromOpenEmr();
-      setStatusMsg(`Synced ${res.patientsSynced} patients, ${res.encountersSynced} encounters & ${res.drugsSynced} drugs from OpenEMR.`);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : String(err));
+      const res = await fetch('/eopd-api/health', { credentials: 'include' });
+      const data = await res.json();
+      setStatus(res.ok && data.ok ? 'connected' : 'error');
+    } catch {
+      setStatus('error');
     }
   };
 
   return (
     <div className="card">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
         <div>
           <h3 style={{ margin: 0, fontSize: 16, display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Database size={16} /> OpenEMR Backend Connection (Docker: localhost:8300)
+            <Database size={16} /> Clinical Database &amp; Auth Status
           </h3>
           <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
-            Proxied via <code>/openemr-proxy</code> → <code>http://localhost:8300</code> (OAuth2 + Standard REST API).
+            Managed server-side via authenticated API session.
           </p>
         </div>
-        <span className={`badge ${openemr.connected ? 'flow-badge-DOCTOR' : 'flow-badge-PENDING'}`}>
-          {openemr.connected ? 'Connected' : 'Not Connected'}
-        </span>
-      </div>
-
-      <form onSubmit={handleConnect} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div className="form-grid">
-          <div className="field">
-            <label>OpenEMR Site</label>
-            <input value={site} onChange={(e) => setSite(e.target.value)} />
-          </div>
-          <div className="field">
-            <label>OpenEMR Username</label>
-            <input required value={username} onChange={(e) => setUsername(e.target.value)} />
-          </div>
-          <div className="field">
-            <label>OpenEMR Password</label>
-            <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-          </div>
-          <div className="field">
-            <label>OAuth2 Client ID (auto-registers if blank)</label>
-            <input value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="Auto-generated on click" />
-          </div>
-          <div className="field">
-            <label>OAuth2 Client Secret</label>
-            <input value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} placeholder="Optional / auto-filled" />
-          </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <span className={`badge ${status === 'connected' ? 'flow-badge-DOCTOR' : status === 'checking' ? 'flow-badge-PENDING' : 'flow-badge-ALERT'}`}>
+            {status === 'connected' ? 'Connected' : status === 'checking' ? 'Checking...' : 'Unavailable'}
+          </span>
+          <button type="button" className="btn btn-sm" onClick={checkHealth}>
+            Check Health
+          </button>
+          <button type="button" className="btn btn-sm btn-primary" onClick={resetDemoData}>
+            <RefreshCw size={13} /> Refresh Data
+          </button>
         </div>
-
-        {(errorMsg || openemr.lastError) && (
-          <div className="badge flow-badge-ALERT" style={{ padding: '8px 12px', borderRadius: 8, whiteSpace: 'normal' }}>
-            {errorMsg || openemr.lastError}
-          </div>
-        )}
-
-        {statusMsg && (
-          <div className="badge flow-badge-DOCTOR" style={{ padding: '8px 12px', borderRadius: 8, whiteSpace: 'normal' }}>
-            {statusMsg}
-          </div>
-        )}
-
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" className="btn btn-sm" onClick={handleTest}>
-            Test OpenEMR Server
-          </button>
-          <button type="button" className="btn btn-sm flow-badge-FORMS" onClick={handleRegister}>
-            1. Register OAuth2 Client
-          </button>
-          <button type="submit" disabled={syncing} className="btn btn-sm btn-primary">
-            2. {syncing ? 'Connecting...' : 'Connect & Sync OpenEMR'}
-          </button>
-          {openemr.connected && (
-            <>
-              <button type="button" disabled={syncing} className="btn btn-sm flow-badge-DOCTOR" onClick={handleSync}>
-                <RefreshCw size={13} /> Sync Now
-              </button>
-              <button type="button" className="btn btn-sm" onClick={disconnectOpenEmr}>
-                Disconnect
-              </button>
-            </>
-          )}
-        </div>
-      </form>
-
-      <div style={{ marginTop: 12, padding: 10, borderRadius: 8, background: 'var(--bg-muted)', fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-        <strong>One-time OpenEMR Setup (at http://localhost:8300):</strong> Log in as <code>admin</code> / <code>pass</code> → go to{' '}
-        <b>Administration → Config → Connectors</b> → enable <b>OpenEMR Standard REST API</b>, set <b>OAuth2 Password Grant</b> to <b>On</b>, set{' '}
-        <b>Site Address</b> to <code>http://localhost:8300</code>, and click <b>Save</b>.
       </div>
     </div>
   );
@@ -148,7 +48,7 @@ export const OpenEmrConnectionCard: React.FC = () => {
 
 export const SignupLoginPage: React.FC = () => {
   const { loginWithJwt, navigate } = useEopd();
-  const [username, setUsername] = useState('admin');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [msg, setMsg] = useState('');
@@ -157,61 +57,68 @@ export const SignupLoginPage: React.FC = () => {
     e.preventDefault();
     setMsg('');
     if (!username.trim() || !password) {
-      setMsg('Enter your OpenEMR username and password.');
+      setMsg('Please enter your username and password.');
       return;
     }
     setSubmitting(true);
     try {
       await loginWithJwt(username.trim(), password);
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : String(err));
+      setMsg(err instanceof Error ? err.message : 'Invalid username or password.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const sampleAccounts: { role: Role; username: string; label: string }[] = [
-    { role: 'ADMIN', username: 'admin', label: 'Admin (admin)' },
-    { role: 'DOCTOR', username: 'dr.arjun', label: 'Doctor (dr.arjun)' },
-    { role: 'NURSE', username: 'nurse.ananya', label: 'Nurse (nurse.ananya)' },
-    { role: 'LAB_TECH', username: 'lab.karthik', label: 'Lab Tech (lab.karthik)' },
-    { role: 'PHARMACIST', username: 'pharm.meera', label: 'Pharmacist (pharm.meera)' },
-  ];
-
   return (
-    <div style={{ maxWidth: 680, margin: '12px auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-          <div>
-            <h2 style={{ margin: 0, fontSize: 20 }}>E-OPD · RS256 JWT Sign In</h2>
-            <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>
-              Authenticates against OpenEMR Identity Provider and stores an HttpOnly RS256 JWT session cookie.
-            </p>
+    <div style={{ maxWidth: 460, margin: '36px auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div className="card" style={{ padding: 28 }}>
+        <div style={{ textAlign: 'center', marginBottom: 22 }}>
+          <div
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: 44,
+              height: 44,
+              borderRadius: 12,
+              background: '#0f172a',
+              color: '#ffffff',
+              fontWeight: 800,
+              fontSize: 15,
+              marginBottom: 10,
+            }}
+          >
+            E-OPD
           </div>
-          <span className="badge flow-badge-DOCTOR">RS256 JWT</span>
+          <h2 style={{ margin: 0, fontSize: 21, fontWeight: 800 }}>Sign in to E-OPD</h2>
+          <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>
+            Unified clinical portal for Admin, Doctors, Nurses, Lab &amp; Pharmacy
+          </p>
         </div>
 
         <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div className="form-grid">
-            <div className="field">
-              <label>OpenEMR Username</label>
-              <input
-                required
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="e.g. admin, dr.arjun, nurse.ananya, lab.karthik, pharm.meera"
-              />
-            </div>
-            <div className="field">
-              <label>Password</label>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter OpenEMR password"
-              />
-            </div>
+          <div className="field">
+            <label>Username</label>
+            <input
+              required
+              autoComplete="username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="Enter your username"
+            />
+          </div>
+
+          <div className="field">
+            <label>Password</label>
+            <input
+              type="password"
+              required
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Enter your password"
+            />
           </div>
 
           {msg && (
@@ -220,59 +127,38 @@ export const SignupLoginPage: React.FC = () => {
             </div>
           )}
 
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <button type="submit" disabled={submitting} className="btn btn-primary">
-              <LogIn size={15} /> {submitting ? 'Verifying JWT...' : 'Sign In with RS256 JWT'}
-            </button>
-            <a href={eopdDb.auth.authorizeUrl} className="btn flow-badge-FORMS" style={{ textDecoration: 'none' }}>
-              <ShieldCheck size={15} /> Sign in with OpenEMR SSO (PKCE)
-            </a>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => navigate('Clinic_Registration_Form')}
-            >
-              <Building2 size={15} /> New Clinic / Self Registration →
-            </button>
-          </div>
+          <button type="submit" disabled={submitting} className="btn btn-primary" style={{ width: '100%', justifyContent: 'center', padding: '10px 14px', fontSize: 14 }}>
+            <LogIn size={15} /> {submitting ? 'Signing in...' : 'Sign In'}
+          </button>
         </form>
       </div>
 
-      <div className="card">
-        <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8 }}>
-          OpenEMR Provisioned Role Accounts (click to pre-fill username)
+      <div className="card" style={{ padding: 18 }}>
+        <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 10, color: 'var(--text-secondary)' }}>
+          New Clinic or Staff Onboarding
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-          {sampleAccounts.map((acc) => (
-            <button
-              key={acc.username}
-              type="button"
-              className={`btn btn-sm ${ROLE_META[acc.role].badgeClass}`}
-              onClick={() => setUsername(acc.username)}
-            >
-              {acc.label}
-            </button>
-          ))}
-        </div>
-
-        <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8 }}>Staff Signups (Separate Pages)</div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button className="btn btn-sm flow-badge-DOCTOR" onClick={() => navigate('Doctor_Signup_page')}>
+          <button
+            type="button"
+            className="btn btn-sm flow-badge-FORMS"
+            onClick={() => navigate('Clinic_Registration_Form')}
+          >
+            <Building2 size={13} /> Clinic Registration
+          </button>
+          <button type="button" className="btn btn-sm flow-badge-DOCTOR" onClick={() => navigate('Doctor_Signup_page')}>
             Doctor Signup
           </button>
-          <button className="btn btn-sm flow-badge-NURSE" onClick={() => navigate('Nurse/Staff_Signup_page')}>
-            Nurse / Staff Signup
+          <button type="button" className="btn btn-sm flow-badge-NURSE" onClick={() => navigate('Nurse/Staff_Signup_page')}>
+            Nurse Signup
           </button>
-          <button className="btn btn-sm flow-badge-LAB_TECH" onClick={() => navigate('Lab_Technician_Signup_page')}>
-            Lab Technician Signup
+          <button type="button" className="btn btn-sm flow-badge-LAB_TECH" onClick={() => navigate('Lab_Technician_Signup_page')}>
+            Lab Tech Signup
           </button>
-          <button className="btn btn-sm flow-badge-PHARMACIST" onClick={() => navigate('Pharmacist_Signup_page')}>
+          <button type="button" className="btn btn-sm flow-badge-PHARMACIST" onClick={() => navigate('Pharmacist_Signup_page')}>
             Pharmacist Signup
           </button>
         </div>
       </div>
-
-      <OpenEmrConnectionCard />
     </div>
   );
 };
@@ -705,7 +591,7 @@ export const SettingsPage: React.FC = () => {
 
   return (
     <div style={{ maxWidth: 780, display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <OpenEmrConnectionCard />
+      <SystemStatusCard />
 
       <div className="card">
         <h2 style={{ margin: '0 0 12px', fontSize: 18 }}>Settings Page</h2>
