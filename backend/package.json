@@ -9,6 +9,7 @@
     "debug": "node --env-file=.env.local --inspect=9229 --watch server.js"
   },
   "dependencies": {
+    "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "express": "^4.21.2",

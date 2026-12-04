@@ -19,6 +19,13 @@ import {
   PatientVitalsPage,
 } from './pages/PatientFlowPages';
 import { EPrescriptionGenerationPage, EPrescriptionViewPage } from './pages/PrescriptionPages';
+import {
+  PatientBillsPage,
+  PatientLoginPage,
+  PatientPortalPage,
+  PatientRecordsPage,
+  PatientReportsPage,
+} from './pages/PatientPortalPages';
 import { AdminDashboardPage, StaffProfilePage, StaffSignupPage } from './pages/StaffPages';
 import { PageId } from './types/eopd';
 
@@ -77,6 +84,16 @@ const PageRouter: React.FC = () => {
         return <LabReportPrintPage />;
       case 'Billing_Page':
         return <BillingPage />;
+      case 'Patient_Login_Page':
+        return <PatientLoginPage />;
+      case 'Patient_Portal_Page':
+        return <PatientPortalPage />;
+      case 'Patient_Records_Page':
+        return <PatientRecordsPage />;
+      case 'Patient_Reports_Page':
+        return <PatientReportsPage />;
+      case 'Patient_Bills_Page':
+        return <PatientBillsPage />;
     }
   };
 
@@ -90,12 +107,21 @@ const PageRouter: React.FC = () => {
 
   // Auth Gate: unauthenticated users only access public login/registration pages
   if (!loggedInUser) {
-    const publicPage = PUBLIC_PAGES.includes(currentPage) ? currentPage : 'Signup_Login';
+    const isPatientPath =
+      typeof window !== 'undefined' && window.location.pathname.startsWith('/patient/');
+    const publicPage = PUBLIC_PAGES.includes(currentPage)
+      ? currentPage
+      : isPatientPath
+        ? 'Patient_Login_Page'
+        : 'Signup_Login';
     return <Layout>{renderPage(publicPage)}</Layout>;
   }
 
-  // Logged-in users visiting /login go to their role's home page
-  const effectivePage = currentPage === 'Signup_Login' ? ROLE_META[currentRole].defaultPage : currentPage;
+  // Logged-in users visiting login pages go to their role's home page
+  const effectivePage =
+    currentPage === 'Signup_Login' || currentPage === 'Patient_Login_Page'
+      ? ROLE_META[currentRole].defaultPage
+      : currentPage;
 
   // Role Route Guard: block pages not granted to this role
   if (!isPageAllowedForRole(currentRole, effectivePage)) {

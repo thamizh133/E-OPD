@@ -1,4 +1,4 @@
-export type Role = 'ADMIN' | 'DOCTOR' | 'NURSE' | 'LAB_TECH' | 'PHARMACIST';
+export type Role = 'ADMIN' | 'DOCTOR' | 'NURSE' | 'LAB_TECH' | 'PHARMACIST' | 'PATIENT';
 
 /**
  * Exact 25 pages from `Pages List` on Page 2 (`Workflow`) of E_OPD_ATTRIBUTES_FLOWCHART.drawio
@@ -28,7 +28,12 @@ export type PageId =
   | 'Billing_Page'
   | 'Lab_Report_Entry_Page'
   | 'Lab_Report_Create_Page'
-  | 'Lab_Report_Print_Page';
+  | 'Lab_Report_Print_Page'
+  | 'Patient_Login_Page'
+  | 'Patient_Portal_Page'
+  | 'Patient_Records_Page'
+  | 'Patient_Reports_Page'
+  | 'Patient_Bills_Page';
 
 export interface ClinicRegistration {
   id: string;
@@ -57,13 +62,13 @@ export interface ClinicRegistration {
   contactNumber: string;
   approvalStatus: 'Pending' | 'Approved';
   submittedAt: string;
-  openemrFacilityUuid?: string;
 }
 
 export interface StaffMember {
   id: string;
-  role: Exclude<Role, 'ADMIN'>;
+  role: Exclude<Role, 'ADMIN' | 'PATIENT'>;
   name: string;
+  dob?: string;
   age: number;
   sex: 'Male' | 'Female' | 'Other';
   degree: string;
@@ -94,6 +99,7 @@ export interface DiseaseHistoryEntry {
 export interface Patient {
   mrn: string;
   name: string;
+  dob?: string;
   age: number;
   sex: 'Male' | 'Female' | 'Other';
   address: string;
@@ -105,8 +111,6 @@ export interface Patient {
   allergies: string;
   diseaseHistory: DiseaseHistoryEntry[];
   createdAt: string;
-  openemrUuid?: string;
-  openemrPid?: string;
 }
 
 export type VisitStage =
@@ -135,7 +139,6 @@ export interface VisitEntry {
   stage: VisitStage;
   assignedDoctorId: string;
   createdAt: string;
-  openemrEncounterUuid?: string;
 }
 
 export type InventoryCategory =
@@ -201,7 +204,6 @@ export interface EPrescription {
   advice: string;
   followUpDate: string;
   createdAt: string;
-  openemrUuid?: string;
 }
 
 export interface LabTestParameter {

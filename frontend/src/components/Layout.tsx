@@ -65,6 +65,15 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    title: 'Patient Portal',
+    items: [
+      { id: 'Patient_Portal_Page', label: 'My Profile & History', icon: <Users size={15} /> },
+      { id: 'Patient_Records_Page', label: 'Visits & Prescriptions', icon: <HeartPulse size={15} /> },
+      { id: 'Patient_Reports_Page', label: 'Lab Test Reports', icon: <FlaskConical size={15} /> },
+      { id: 'Patient_Bills_Page', label: 'Pharmacy Bills', icon: <Receipt size={15} /> },
+    ],
+  },
+  {
     title: 'Patient Story',
     items: [
       { id: 'New_Patient_Signup_page', label: 'New Patient Entry', icon: <UserPlus size={15} /> },
@@ -98,7 +107,8 @@ const NAV_GROUPS: NavGroup[] = [
 ];
 
 const PUBLIC_NAV_ITEMS: { id: PageId; label: string }[] = [
-  { id: 'Signup_Login', label: 'Login' },
+  { id: 'Signup_Login', label: 'Staff Login' },
+  { id: 'Patient_Login_Page', label: 'Patient Login' },
   { id: 'Clinic_Registration_Form', label: 'Clinic Registration' },
   { id: 'Approval_Pending_Page', label: 'Approval & Consent' },
   { id: 'Doctor_Signup_page', label: 'Doctor Signup' },
@@ -114,42 +124,53 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     currentPage,
     clinic,
     alerts,
-    openemr,
-    syncing,
     globalSearch,
     setGlobalSearch,
     navigate,
     logoutUser,
-    syncFromOpenEmr,
     acknowledgeAlert,
   } = useEopd();
 
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [alertDrawerOpen, setAlertDrawerOpen] = useState(false);
 
-  const unackCount = alerts.filter((a) => !a.acknowledged).length;
+  const visibleAlerts =
+    currentRole === 'ADMIN' ? alerts : alerts.filter((a) => a.roleColor === currentRole);
+  const unackCount = visibleAlerts.filter((a) => !a.acknowledged).length;
+
+  const toggleSidebar = () => {
+    if (typeof window !== 'undefined' && window.innerWidth <= 960) {
+      setMobileMenuOpen((v) => !v);
+    } else {
+      setDesktopSidebarOpen((v) => !v);
+    }
+  };
 
   // Unauthenticated Layout
   if (!loggedInUser) {
+    const isPatientLogin = currentPage === 'Patient_Login_Page';
     return (
       <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-app)' }}>
         <header className="topbar">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <strong style={{ fontSize: 16 }}>E-OPD</strong>
-            <span className="badge">Clinical Portal</span>
+            <span className="badge">{isPatientLogin ? 'Patient Portal' : 'Clinical Portal'}</span>
             <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{PAGE_ROUTES[currentPage]}</span>
           </div>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {PUBLIC_NAV_ITEMS.map((item) => (
-              <button
-                key={item.id}
-                onClick={() => navigate(item.id)}
-                className={`btn btn-sm ${currentPage === item.id ? 'btn-primary' : ''}`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
+          {!isPatientLogin && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {PUBLIC_NAV_ITEMS.map((item) => (
+                <button
+                  key={item.id}
+                  onClick={() => navigate(item.id)}
+                  className={`btn btn-sm ${currentPage === item.id ? 'btn-primary' : ''}`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
         </header>
         <div className="page-scroll">
           <main className="page-content" style={{ maxWidth: 960 }}>
@@ -169,7 +190,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   const roleMeta = ROLE_META[currentRole];
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${!desktopSidebarOpen ? 'sidebar-collapsed' : ''}`}>
       {/* Independent Scrollable Left Sidebar */}
       <aside className={`sidebar ${mobileMenuOpen ? 'mobile-open' : ''}`}>
         <div className="sidebar-brand">
@@ -178,8 +199,8 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               <span style={{ fontWeight: 800, fontSize: 15, letterSpacing: '-0.01em' }}>E-OPD</span>
               <span className="badge">{roleMeta.shortLabel}</span>
             </div>
-            <div style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4, marginTop: 4 }}>
-              <Database size={11} /> {openemr.connected ? 'EHR Sync Live' : 'Clinical Database'}
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
+              <Database size={11} /> Clinical Database
             </div>
           </div>
           {mobileMenuOpen && (
@@ -221,7 +242,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             <button
               className="btn btn-sm"
               style={{ display: 'inline-flex' }}
-              onClick={() => setMobileMenuOpen((v) => !v)}
+              onClick={toggleSidebar}
               title="Toggle menu"
             >
               <Menu size={16} />
@@ -275,18 +296,6 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               {loggedInUser.name} ({roleMeta.shortLabel})
             </span>
 
-            {currentRole === 'ADMIN' && (
-              <button
-                className="btn btn-sm"
-                disabled={syncing}
-                onClick={() => (openemr.connected ? syncFromOpenEmr().catch(() => navigate('Settings_Page')) : navigate('Settings_Page'))}
-                title={openemr.connected ? 'Sync EHR Records' : 'Configure EHR Sync'}
-              >
-                <Database size={13} />
-                <span>{syncing ? 'Syncing...' : openemr.connected ? 'EHR Sync Live' : 'EHR Sync'}</span>
-              </button>
-            )}
-
             <button
               className="btn btn-sm btn-danger"
               onClick={() => setAlertDrawerOpen(true)}
@@ -331,10 +340,10 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         onClose={() => setAlertDrawerOpen(false)}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {alerts.length === 0 && (
-            <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>No warnings or alerts.</p>
+          {visibleAlerts.length === 0 && (
+            <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>No warnings or alerts for {roleMeta.shortLabel}.</p>
           )}
-          {alerts.map((al) => (
+          {visibleAlerts.map((al) => (
             <div
               key={al.id}
               className="card"

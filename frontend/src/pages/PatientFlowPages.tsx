@@ -11,6 +11,7 @@ export const NewPatientSignupPage: React.FC = () => {
   const allowed = canCreate(currentRole, 'patient_profile');
 
   const [name, setName] = useState('');
+  const [dob, setDob] = useState('1995-01-01');
   const [age, setAge] = useState(30);
   const [sex, setSex] = useState<'Male' | 'Female' | 'Other'>('Male');
   const [address, setAddress] = useState('');
@@ -31,6 +32,7 @@ export const NewPatientSignupPage: React.FC = () => {
     if (!allowed) return;
     const pt = registerPatient({
       name,
+      dob,
       age,
       sex,
       address,
@@ -69,6 +71,23 @@ export const NewPatientSignupPage: React.FC = () => {
             <div className="field">
               <label>1. Name</label>
               <input required disabled={!allowed} value={name} onChange={(e) => setName(e.target.value)} placeholder="Patient full name" />
+            </div>
+            <div className="field">
+              <label>Date of Birth (Default Portal Password)</label>
+              <input
+                type="date"
+                required
+                disabled={!allowed}
+                value={dob}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setDob(val);
+                  if (val) {
+                    const y = Number(val.slice(0, 4));
+                    if (y > 1900) setAge(Math.max(0, new Date().getFullYear() - y));
+                  }
+                }}
+              />
             </div>
             <div className="field">
               <label>2. Age</label>
@@ -110,7 +129,7 @@ export const NewPatientSignupPage: React.FC = () => {
               </select>
             </div>
             <div className="field">
-              <label>Known Drug Allergies (comma-separated, synced to OpenEMR)</label>
+              <label>Known Drug Allergies (comma-separated)</label>
               <input
                 disabled={!allowed}
                 value={allergies}

@@ -29,7 +29,8 @@ export interface JwtUserSession {
   role: Role;
   name: string;
   username: string;
-  openemrSub?: string;
+  userSub?: string;
+  patientMrn?: string;
 }
 
 export interface JwtMeta {
@@ -65,8 +66,25 @@ export const eopdDb = {
         body: JSON.stringify({ username, password }),
       }),
     me: () => dbFetch<{ user: JwtUserSession; jwt: JwtMeta }>('/auth/me'),
+    resetPassword: (username: string, phoneNumber: string, newPassword: string) =>
+      dbFetch<{ ok: boolean; message: string }>('/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify({ username, phoneNumber, newPassword }),
+      }),
     logout: () => dbFetch<{ ok: boolean }>('/auth/logout', { method: 'POST' }),
     authorizeUrl: `${API_BASE}/auth/authorize`,
+  },
+  patientAuth: {
+    login: (userId: string, password: string) =>
+      dbFetch<{ user: JwtUserSession; jwt: JwtMeta }>('/patient-auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ userId, password }),
+      }),
+    resetPassword: (phoneNumber: string, dob: string, newPassword: string) =>
+      dbFetch<{ ok: boolean; message: string }>('/patient-auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify({ phoneNumber, dob, newPassword }),
+      }),
   },
   publicRegisterStaff: (member: StaffMember) =>
     dbFetch<{ ok: boolean; id: string }>('/public/register-staff', {

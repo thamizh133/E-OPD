@@ -1,11 +1,12 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import bcrypt from 'bcryptjs';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
-import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { SignJWT, createRemoteJWKSet, decodeProtectedHeader, jwtVerify } from 'jose';
 import mysql from 'mysql2/promise';
 
 const app = express();
@@ -20,6 +21,10 @@ const OPENEMR_JWKS_URL = `${OPENEMR_INTERNAL_URL}/oauth2/${OPENEMR_SITE}/jwk`;
 const OPENEMR_CLIENT_ID = process.env.OPENEMR_CLIENT_ID || '';
 const OPENEMR_CLIENT_SECRET = process.env.OPENEMR_CLIENT_SECRET || '';
 const COOKIE_SECURE = process.env.COOKIE_SECURE === 'true';
+const PATIENT_JWT_SECRET = crypto.createSecretKey(
+  Buffer.from(process.env.PATIENT_JWT_SECRET || 'eopd-patient-portal-dev-secret-change-in-prod-32bytes', 'utf8')
+);
+const PATIENT_JWT_ISSUER = 'eopd-patient-portal';
 
 const OAUTH_SCOPE =
   'openid offline_access api:oemr user/patient.read user/patient.write user/encounter.read user/encounter.write user/vital.read user/vital.write user/facility.read user/facility.write';
@@ -52,6 +57,8 @@ const authLimiter = rateLimit({
   message: { error: 'Too many authentication attempts, please try again in a minute.' },
 });
 app.use('/eopd-api/auth/login', authLimiter);
+app.use('/eopd-api/auth/reset-password', authLimiter);
+app.use('/eopd-api/patient-auth', authLimiter);
 app.use('/eopd-api/public', authLimiter);
 
 const pool = mysql.createPool({
@@ -128,6 +135,18 @@ const RBAC_MATRIX = {
     lab_report: 'NONE',
     inventory: 'CRU',
     billing: 'CRU',
+  },
+  PATIENT: {
+    clinic: 'READ',
+    staff_profiles: 'NONE',
+    patient_profile: 'READ',
+    patient_vitals: 'READ',
+    patient_triage: 'NONE',
+    e_prescription: 'READ',
+    lab_tests_catalog: 'NONE',
+    lab_report: 'READ',
+    inventory: 'NONE',
+    billing: 'READ',
   },
 };
 
@@ -241,14 +260,14 @@ async function resolveUserIdentity(token, payload) {
   let user;
   if (matched) {
     user = {
-      openemrSub: sub,
+      userSub: sub,
       username: matched.loginUsername,
       name: matched.name,
       role: matched.role,
     };
   } else if (dbUsername === 'admin') {
     user = {
-      openemrSub: sub,
+      userSub: sub,
       username: 'admin',
       name: dbFullName || 'Clinic Admin',
       role: 'ADMIN',
@@ -261,7 +280,62 @@ async function resolveUserIdentity(token, payload) {
   return user;
 }
 
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(String(password), salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyPassword(password, stored) {
+  const [salt, hashHex] = String(stored || '').split(':');
+  if (!salt || !hashHex) return false;
+  const derived = crypto.scryptSync(String(password), salt, 64);
+  const expected = Buffer.from(hashHex, 'hex');
+  return derived.length === expected.length && crypto.timingSafeEqual(derived, expected);
+}
+
+function formatDobPassword(dobStr) {
+  const clean = String(dobStr || '').trim();
+  const iso = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (iso) return `${iso[3]}${iso[2]}${iso[1]}`;
+  return clean.replace(/[^0-9]/g, '');
+}
+
+async function ensurePatientAuthRow(patient) {
+  if (!patient?.mrn || !patient?.phoneNumber) return;
+  const phone = String(patient.phoneNumber).trim();
+  const dob =
+    String(patient.dob || '').trim() ||
+    `${Math.max(1900, new Date().getFullYear() - Number(patient.age || 30))}-01-01`;
+  const defaultPass = formatDobPassword(dob);
+  const [existing] = await pool.query('SELECT mrn FROM eopd_patient_auth WHERE mrn = ?', [patient.mrn]);
+  if (existing.length === 0) {
+    await pool.query(
+      'INSERT IGNORE INTO eopd_patient_auth (mrn, phone_number, dob, password_hash) VALUES (?, ?, ?, ?)',
+      [patient.mrn, phone, dob, hashPassword(defaultPass)]
+    );
+  }
+}
+
 async function verifyJwtAndResolve(token) {
+  const header = decodeProtectedHeader(token);
+  if (header.alg === 'HS256') {
+    const { payload, protectedHeader } = await jwtVerify(token, PATIENT_JWT_SECRET, {
+      issuer: PATIENT_JWT_ISSUER,
+      clockTolerance: 60,
+    });
+    return {
+      payload,
+      protectedHeader,
+      user: {
+        userSub: String(payload.sub || ''),
+        username: String(payload.phone || ''),
+        name: String(payload.name || 'Patient'),
+        role: 'PATIENT',
+        patientMrn: String(payload.mrn || ''),
+      },
+    };
+  }
   const { payload, protectedHeader } = await jwtVerify(token, JWKS, {
     issuer: OPENEMR_ISSUER,
     clockTolerance: 60,
@@ -453,6 +527,119 @@ app.post('/eopd-api/auth/login', async (req, res) => {
   }
 });
 
+app.post('/eopd-api/auth/reset-password', async (req, res) => {
+  try {
+    const { username, phoneNumber, newPassword } = req.body || {};
+    const uname = String(username || '').trim().toLowerCase();
+    const phone = String(phoneNumber || '').replace(/[^0-9]/g, '');
+    const nextPw = String(newPassword || '');
+
+    if (!uname || !phone || nextPw.length < 4) {
+      return res.status(400).json({ error: 'Username, registered phone number, and new password (min 4 chars) are required.' });
+    }
+
+    let verified = false;
+    if (uname === 'admin') {
+      const clinics = await fetchAll('eopd_clinics');
+      const clinicPhone = String(clinics[0]?.contactNumber || '').replace(/[^0-9]/g, '');
+      verified = Boolean(clinicPhone && (clinicPhone === phone || clinicPhone.endsWith(phone) || phone.endsWith(clinicPhone)));
+    } else {
+      const staff = await fetchAll('eopd_staff');
+      const member = staff.find((s) => s.loginUsername && s.loginUsername.toLowerCase() === uname);
+      if (member) {
+        const memberPhone = String(member.phoneNumber || '').replace(/[^0-9]/g, '');
+        verified = Boolean(memberPhone && (memberPhone === phone || memberPhone.endsWith(phone) || phone.endsWith(memberPhone)));
+      }
+    }
+
+    if (!verified) {
+      return res.status(401).json({ error: 'Username and registered phone number do not match our records.' });
+    }
+
+    const [uRows] = await pool.query('SELECT id FROM users WHERE LOWER(username) = ? AND active = 1 LIMIT 1', [uname]);
+    if (uRows.length === 0) {
+      return res.status(404).json({ error: 'Active login account not found for this username.' });
+    }
+
+    const rawHash = await bcrypt.hash(nextPw, 12);
+    const phpHash = rawHash.replace(/^\$2[ab]\$/, '$2y$');
+    await pool.query('UPDATE users_secure SET password = ?, last_update_password = NOW() WHERE id = ?', [phpHash, uRows[0].id]);
+    return res.json({ ok: true, message: 'Password updated successfully. You can now sign in with your new password.' });
+  } catch (err) {
+    return res.status(500).json({ error: `Reset failed: ${err instanceof Error ? err.message : String(err)}` });
+  }
+});
+
+app.post('/eopd-api/patient-auth/login', async (req, res) => {
+  try {
+    const { userId, password } = req.body || {};
+    const phone = String(userId || '').trim();
+    if (!phone || !password) {
+      return res.status(400).json({ error: 'Phone number (User ID) and password are required.' });
+    }
+    const [rows] = await pool.query('SELECT mrn, phone_number, dob, password_hash FROM eopd_patient_auth WHERE phone_number = ? LIMIT 1', [phone]);
+    if (rows.length === 0) {
+      return res.status(401).json({ error: 'No patient account found for this phone number.' });
+    }
+    const authRow = rows[0];
+    if (!verifyPassword(String(password), authRow.password_hash)) {
+      return res.status(401).json({ error: 'Invalid password.' });
+    }
+    const [pRows] = await pool.query('SELECT data FROM eopd_patients WHERE mrn = ? LIMIT 1', [authRow.mrn]);
+    const pt = pRows.length > 0 ? parseJsonCol(pRows[0].data) : { name: 'Patient', mrn: authRow.mrn };
+    const token = await new SignJWT({
+      mrn: authRow.mrn,
+      phone: authRow.phone_number,
+      name: pt.name || 'Patient',
+      role: 'PATIENT',
+    })
+      .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+      .setIssuer(PATIENT_JWT_ISSUER)
+      .setSubject(authRow.mrn)
+      .setIssuedAt()
+      .setExpirationTime('2h')
+      .sign(PATIENT_JWT_SECRET);
+
+    res.clearCookie('eopd_refresh', { path: '/' });
+    setAuthCookies(res, token, null, 7200);
+    return res.json({
+      user: {
+        userSub: authRow.mrn,
+        username: authRow.phone_number,
+        name: pt.name || 'Patient',
+        role: 'PATIENT',
+        patientMrn: authRow.mrn,
+      },
+      jwt: { alg: 'HS256', iss: PATIENT_JWT_ISSUER, sub: authRow.mrn },
+    });
+  } catch (err) {
+    return res.status(500).json({ error: String(err) });
+  }
+});
+
+app.post('/eopd-api/patient-auth/reset-password', async (req, res) => {
+  try {
+    const { phoneNumber, dob, newPassword } = req.body || {};
+    const phone = String(phoneNumber || '').trim();
+    const dobStr = String(dob || '').trim();
+    const nextPw = String(newPassword || '');
+    if (!phone || !dobStr || nextPw.length < 4) {
+      return res.status(400).json({ error: 'Phone number, Date of Birth (DOB), and new password (min 4 chars) are required.' });
+    }
+    const [rows] = await pool.query('SELECT mrn, dob FROM eopd_patient_auth WHERE phone_number = ? LIMIT 1', [phone]);
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'No patient found with this phone number.' });
+    }
+    if (formatDobPassword(rows[0].dob) !== formatDobPassword(dobStr)) {
+      return res.status(401).json({ error: 'Phone number and Date of Birth do not match our records.' });
+    }
+    await pool.query('UPDATE eopd_patient_auth SET password_hash = ? WHERE mrn = ?', [hashPassword(nextPw), rows[0].mrn]);
+    return res.json({ ok: true, message: 'Password updated successfully. You can now sign in with your new password.' });
+  } catch (err) {
+    return res.status(500).json({ error: String(err) });
+  }
+});
+
 app.get('/eopd-api/auth/me', requireAuth, (req, res) => {
   res.json({
     user: req.auth.user,
@@ -493,11 +680,27 @@ app.post('/eopd-api/public/register-staff', async (req, res) => {
 
 // --- Protected Data Endpoints (RS256 JWT + Server-Side RBAC) ---
 
-app.get('/eopd-api/bootstrap', requireAuth, async (_req, res) => {
+app.get('/eopd-api/bootstrap', requireAuth, async (req, res) => {
   try {
-    res.json(await fetchBootstrap());
+    const data = await fetchBootstrap();
+    if (req.auth?.user?.role === 'PATIENT') {
+      const mrn = req.auth.user.patientMrn;
+      return res.json({
+        clinic: data.clinic,
+        staff: [],
+        patients: data.patients.filter((p) => p.mrn === mrn),
+        visits: data.visits.filter((v) => v.patientMrn === mrn),
+        inventory: [],
+        labCatalog: data.labCatalog,
+        prescriptions: data.prescriptions.filter((p) => p.patientMrn === mrn),
+        labReports: data.labReports.filter((r) => r.patientMrn === mrn),
+        bills: data.bills.filter((b) => b.patientMrn === mrn),
+        alerts: [],
+      });
+    }
+    return res.json(data);
   } catch (err) {
-    res.status(500).json({ error: String(err) });
+    return res.status(500).json({ error: String(err) });
   }
 });
 
@@ -535,6 +738,7 @@ app.post('/eopd-api/patients', requireAuth, requirePerm('patient_profile', 'crea
       'INSERT INTO eopd_patients (mrn, data) VALUES (?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data)',
       [p.mrn, JSON.stringify(p)]
     );
+    await ensurePatientAuthRow(p);
     res.json({ patients: await fetchAll('eopd_patients') });
   } catch (err) {
     res.status(500).json({ error: String(err) });
@@ -549,6 +753,7 @@ app.post('/eopd-api/patients/bulk', requireAuth, requirePerm('patient_profile', 
         'INSERT INTO eopd_patients (mrn, data) VALUES (?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data)',
         [p.mrn, JSON.stringify(p)]
       );
+      await ensurePatientAuthRow(p);
     }
     res.json({ patients: await fetchAll('eopd_patients') });
   } catch (err) {
@@ -742,6 +947,10 @@ async function initSchema() {
     try {
       for (const stmt of statements) {
         await pool.query(stmt);
+      }
+      const existingPatients = await fetchAll('eopd_patients');
+      for (const p of existingPatients) {
+        await ensurePatientAuthRow(p);
       }
       console.log('E-OPD MariaDB schema verified');
       return;

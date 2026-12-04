@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { eopdDb } from '../api/eopdDbClient';
 import { Building2, CheckCircle2, ClipboardCheck, Database, KeyRound, LogIn, RefreshCw, ShieldCheck } from '../components/Icons';
 import { useEopd } from '../context/EopdContext';
 import { ROLE_META, canEdit } from '../data/rbac';
@@ -48,14 +49,20 @@ export const SystemStatusCard: React.FC = () => {
 
 export const SignupLoginPage: React.FC = () => {
   const { loginWithJwt, navigate } = useEopd();
+  const [mode, setMode] = useState<'login' | 'reset'>('login');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [resetUsername, setResetUsername] = useState('');
+  const [resetPhone, setResetPhone] = useState('');
+  const [newPassword, setNewPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [msg, setMsg] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setMsg('');
+    setSuccessMsg('');
     if (!username.trim() || !password) {
       setMsg('Please enter your username and password.');
       return;
@@ -65,6 +72,25 @@ export const SignupLoginPage: React.FC = () => {
       await loginWithJwt(username.trim(), password);
     } catch (err) {
       setMsg(err instanceof Error ? err.message : 'Invalid username or password.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMsg('');
+    setSuccessMsg('');
+    setSubmitting(true);
+    try {
+      const res = await eopdDb.auth.resetPassword(resetUsername.trim(), resetPhone.trim(), newPassword);
+      setSuccessMsg(res.message);
+      setUsername(resetUsername.trim());
+      setPassword('');
+      setResetPhone('');
+      setNewPassword('');
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Verification failed.');
     } finally {
       setSubmitting(false);
     }
@@ -91,46 +117,129 @@ export const SignupLoginPage: React.FC = () => {
           >
             E-OPD
           </div>
-          <h2 style={{ margin: 0, fontSize: 21, fontWeight: 800 }}>Sign in to E-OPD</h2>
+          <h2 style={{ margin: 0, fontSize: 21, fontWeight: 800 }}>
+            {mode === 'login' ? 'Sign in to E-OPD' : 'Reset Staff Password'}
+          </h2>
           <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>
-            Unified clinical portal for Admin, Doctors, Nurses, Lab &amp; Pharmacy
+            {mode === 'login'
+              ? 'Unified clinical portal for Admin, Doctors, Nurses, Lab & Pharmacy'
+              : 'Verify your username and registered phone number to set a new password'}
           </p>
         </div>
 
-        <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div className="field">
-            <label>Username</label>
-            <input
-              required
-              autoComplete="username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder="Enter your username"
-            />
-          </div>
-
-          <div className="field">
-            <label>Password</label>
-            <input
-              type="password"
-              required
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter your password"
-            />
-          </div>
-
-          {msg && (
-            <div className="badge flow-badge-ALERT" style={{ padding: '8px 12px', borderRadius: 8, whiteSpace: 'normal' }}>
-              {msg}
+        {mode === 'login' ? (
+          <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div className="field">
+              <label>Username</label>
+              <input
+                required
+                autoComplete="username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Enter your username"
+              />
             </div>
-          )}
 
-          <button type="submit" disabled={submitting} className="btn btn-primary" style={{ width: '100%', justifyContent: 'center', padding: '10px 14px', fontSize: 14 }}>
-            <LogIn size={15} /> {submitting ? 'Signing in...' : 'Sign In'}
-          </button>
-        </form>
+            <div className="field">
+              <label>Password</label>
+              <input
+                type="password"
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter your password"
+              />
+            </div>
+
+            {msg && (
+              <div className="badge flow-badge-ALERT" style={{ padding: '8px 12px', borderRadius: 8, whiteSpace: 'normal' }}>
+                {msg}
+              </div>
+            )}
+
+            <button type="submit" disabled={submitting} className="btn btn-primary" style={{ width: '100%', justifyContent: 'center', padding: '10px 14px', fontSize: 14 }}>
+              <LogIn size={15} /> {submitting ? 'Signing in...' : 'Sign In'}
+            </button>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 }}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  setMsg('');
+                  setSuccessMsg('');
+                  setMode('reset');
+                }}
+              >
+                <KeyRound size={13} /> Reset Password
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => navigate('Patient_Login_Page')}>
+                Patient Portal →
+              </button>
+            </div>
+          </form>
+        ) : (
+          <form onSubmit={handleReset} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div className="field">
+              <label>Username</label>
+              <input
+                required
+                value={resetUsername}
+                onChange={(e) => setResetUsername(e.target.value)}
+                placeholder="e.g. dr.arjun, nurse.ananya, admin"
+              />
+            </div>
+
+            <div className="field">
+              <label>Registered Phone Number</label>
+              <input
+                required
+                value={resetPhone}
+                onChange={(e) => setResetPhone(e.target.value)}
+                placeholder="10-digit registered mobile number"
+              />
+            </div>
+
+            <div className="field">
+              <label>New Password (min 4 characters)</label>
+              <input
+                type="password"
+                required
+                minLength={4}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Enter new password"
+              />
+            </div>
+
+            {msg && (
+              <div className="badge flow-badge-ALERT" style={{ padding: '8px 12px', borderRadius: 8, whiteSpace: 'normal' }}>
+                {msg}
+              </div>
+            )}
+            {successMsg && (
+              <div className="badge flow-badge-DOCTOR" style={{ padding: '8px 12px', borderRadius: 8, whiteSpace: 'normal' }}>
+                {successMsg}
+              </div>
+            )}
+
+            <button type="submit" disabled={submitting} className="btn btn-primary" style={{ width: '100%', justifyContent: 'center', padding: '10px 14px', fontSize: 14 }}>
+              <KeyRound size={15} /> {submitting ? 'Updating...' : 'Verify & Update Password'}
+            </button>
+
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                setMsg('');
+                setMode('login');
+              }}
+            >
+              ← Back to Sign In
+            </button>
+          </form>
+        )}
       </div>
 
       <div className="card" style={{ padding: 18 }}>
@@ -156,6 +265,9 @@ export const SignupLoginPage: React.FC = () => {
           </button>
           <button type="button" className="btn btn-sm flow-badge-PHARMACIST" onClick={() => navigate('Pharmacist_Signup_page')}>
             Pharmacist Signup
+          </button>
+          <button type="button" className="btn btn-sm btn-primary" onClick={() => navigate('Patient_Login_Page')}>
+            Patient Portal Login →
           </button>
         </div>
       </div>

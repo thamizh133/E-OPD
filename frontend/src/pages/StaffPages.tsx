@@ -337,7 +337,7 @@ export const AdminDashboardPage: React.FC = () => {
 };
 
 interface StaffRolePageProps {
-  targetRole: Exclude<Role, 'ADMIN'>;
+  targetRole: Exclude<Role, 'ADMIN' | 'PATIENT'>;
   profilePage: PageId;
 }
 
@@ -485,7 +485,7 @@ export const StaffSignupPage: React.FC<StaffRolePageProps> = ({ targetRole, prof
 };
 
 export const StaffProfilePage: React.FC<{
-  targetRole: Exclude<Role, 'ADMIN'>;
+  targetRole: Exclude<Role, 'ADMIN' | 'PATIENT'>;
   signupPage: PageId;
 }> = ({ targetRole, signupPage }) => {
   const { currentRole, staff, upsertStaff, navigate } = useEopd();

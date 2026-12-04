@@ -68,13 +68,18 @@ body {
 }
 
 .sidebar-brand {
-  padding: 14px 16px;
+  height: 64px;
+  padding: 0 16px;
   border-bottom: 1px solid var(--border-subtle);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   flex-shrink: 0;
+}
+
+.app-shell.sidebar-collapsed .sidebar {
+  display: none;
 }
 
 .sidebar-nav {
@@ -131,10 +136,11 @@ body {
 
 .topbar {
   flex-shrink: 0;
+  min-height: 64px;
   z-index: 30;
   background: var(--bg-card);
   border-bottom: 1px solid var(--border-subtle);
-  padding: 10px 20px;
+  padding: 8px 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;

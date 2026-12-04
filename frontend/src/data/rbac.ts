@@ -65,6 +65,14 @@ export const ROLE_META: Record<
     badgeClass: 'flow-badge-PHARMACIST',
     defaultPage: 'Billing_Page',
   },
+  PATIENT: {
+    label: 'Patient Portal',
+    shortLabel: 'PATIENT',
+    colorHex: '#e0f2fe',
+    borderHex: '#0284c7',
+    badgeClass: 'flow-badge-FORMS',
+    defaultPage: 'Patient_Portal_Page',
+  },
 };
 
 /**
@@ -96,6 +104,11 @@ export const PAGE_ROUTES: Record<PageId, string> = {
   Lab_Report_Entry_Page: '/lab/entry',
   Lab_Report_Create_Page: '/lab/create',
   Lab_Report_Print_Page: '/lab/print',
+  Patient_Login_Page: '/patient/login',
+  Patient_Portal_Page: '/patient/dashboard',
+  Patient_Records_Page: '/patient/records',
+  Patient_Reports_Page: '/patient/reports',
+  Patient_Bills_Page: '/patient/bills',
 };
 
 export function resolvePageFromPath(pathname: string): PageId {
@@ -106,6 +119,7 @@ export function resolvePageFromPath(pathname: string): PageId {
 
 export const PUBLIC_PAGES: PageId[] = [
   'Signup_Login',
+  'Patient_Login_Page',
   'Clinic_Registration_Form',
   'Approval_Pending_Page',
   'Doctor_Signup_page',
@@ -173,6 +187,14 @@ export const ROLE_ALLOWED_PAGES: Record<Role, PageId[]> = {
     'E_Prescription_View',
     'Pharmacist_Profile_Page',
     'Clinic_Profile_Page',
+  ],
+  PATIENT: [
+    'Patient_Portal_Page',
+    'Patient_Records_Page',
+    'Patient_Reports_Page',
+    'Patient_Bills_Page',
+    'E_Prescription_View',
+    'Lab_Report_Print_Page',
   ],
 };
 
@@ -243,6 +265,18 @@ export const RBAC_MATRIX: Record<Role, Record<ResourceKey, CrudAccess>> = {
     lab_report: 'NONE',
     inventory: 'CRU',
     billing: 'CRU',
+  },
+  PATIENT: {
+    clinic: 'READ',
+    staff_profiles: 'NONE',
+    patient_profile: 'READ',
+    patient_vitals: 'READ',
+    patient_triage: 'NONE',
+    e_prescription: 'READ',
+    lab_tests_catalog: 'NONE',
+    lab_report: 'READ',
+    inventory: 'NONE',
+    billing: 'READ',
   },
 };
 

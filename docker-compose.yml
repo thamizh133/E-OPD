@@ -86,9 +86,6 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-      args:
-        VITE_OPENEMR_TARGET: /openemr-proxy
-        VITE_OPENEMR_CLIENT_ID: ${OPENEMR_CLIENT_ID:-}
     security_opt:
       - no-new-privileges:true
     ports:
