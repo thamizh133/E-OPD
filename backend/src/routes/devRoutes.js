@@ -2,9 +2,9 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import { SignJWT } from 'jose';
 import { fetchAll, pool } from '../config/db.js';
-import { COOKIE_SECURE, DEV_JWT_ISSUER, DEV_PORTAL_PASSWORD, DEV_PORTAL_USERNAME, PATIENT_JWT_SECRET } from '../config/env.js';
+import { COOKIE_SECURE, DEV_JWT_ISSUER, DEV_PORTAL_PASSWORD, DEV_PORTAL_USERNAME, JWT_SECRET_KEY } from '../config/env.js';
 import { requireDevAuth } from '../middleware/auth.js';
-import { provisionOpenEmrUser } from '../services/authService.js';
+import { provisionStaffAuthUser } from '../services/authService.js';
 
 const router = Router();
 
@@ -30,7 +30,7 @@ router.post('/login', async (req, res) => {
       .setSubject(DEV_PORTAL_USERNAME)
       .setIssuedAt()
       .setExpirationTime('4h')
-      .sign(PATIENT_JWT_SECRET);
+      .sign(JWT_SECRET_KEY);
 
     res.cookie('eopd_dev_jwt', token, {
       httpOnly: true,
@@ -52,11 +52,11 @@ router.post('/logout', (_req, res) => {
 
 router.get('/state', requireDevAuth, async (_req, res) => {
   try {
-    const [clinics, staff, rootAdmins] = await Promise.all([
+    const [clinics, staff, staffAuthAdmins] = await Promise.all([
       fetchAll('eopd_clinics'),
       fetchAll('eopd_staff'),
       pool
-        .query("SELECT id, username, fname, lname, phone, email, active FROM users WHERE LOWER(username) = 'admin' AND active = 1")
+        .query("SELECT username, name, active FROM eopd_staff_auth WHERE role = 'ADMIN' AND active = 1")
         .then(([r]) => r),
     ]);
     const adminStaff = staff.filter((s) => s.role === 'ADMIN');
@@ -69,13 +69,13 @@ router.get('/state', requireDevAuth, async (_req, res) => {
         email: a.email || '-',
         status: a.verified ? 'Active' : 'Pending',
       })),
-      ...rootAdmins
+      ...staffAuthAdmins
         .filter((u) => !knownUsernames.has(String(u.username || '').toLowerCase()))
         .map((u) => ({
           username: u.username,
-          name: `${u.fname || ''} ${u.lname || ''}`.trim() || 'Administrator',
-          phone: u.phone || '-',
-          email: u.email || '-',
+          name: u.name || 'Administrator',
+          phone: '-',
+          email: '-',
           status: u.active ? 'Active' : 'Inactive',
         })),
     ];
@@ -137,13 +137,11 @@ router.post('/admins', requireDevAuth, async (req, res) => {
     if (!uname || !password || String(password).length < 4 || !fullName) {
       return res.status(400).json({ error: 'Full name, username, and password (min 4 chars) are required' });
     }
-    await provisionOpenEmrUser({
+    await provisionStaffAuthUser({
       username: uname,
       password,
       fullName,
-      phone: phoneNumber,
-      email,
-      isAuthorized: 1,
+      role: 'ADMIN',
     });
     const adminStaff = {
       id: `STF-ADMIN-${uname.toUpperCase()}`,

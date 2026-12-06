@@ -7,8 +7,8 @@ services:
       - databasevolume:/var/lib/mysql
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASS:?Set MYSQL_ROOT_PASS in .env}
-      MYSQL_DATABASE: openemr
-      MYSQL_USER: ${MYSQL_USER:-openemr}
+      MYSQL_DATABASE: ${DB_NAME:-eopd}
+      MYSQL_USER: ${MYSQL_USER:-eopd}
       MYSQL_PASSWORD: ${MYSQL_PASS:?Set MYSQL_PASS in .env}
     healthcheck:
       test: ['CMD', '/usr/local/bin/healthcheck.sh', '--su-mysql', '--connect', '--innodb_initialized']
@@ -17,33 +17,6 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
-    networks:
-      - eopd_internal
-
-  openemr:
-    restart: unless-stopped
-    image: openemr/openemr:8.5.0
-    ports:
-      - '${OPENEMR_PORT:-8300}:80'
-    volumes:
-      - logvolume01:/var/log
-      - sitevolume:/var/www/localhost/htdocs/openemr/sites
-    environment:
-      MYSQL_HOST: mysql
-      MYSQL_ROOT_PASS: ${MYSQL_ROOT_PASS:?Set MYSQL_ROOT_PASS in .env}
-      MYSQL_USER: ${MYSQL_USER:-openemr}
-      MYSQL_PASS: ${MYSQL_PASS:?Set MYSQL_PASS in .env}
-      OE_USER: ${OE_USER:-admin}
-      OE_PASS: ${OE_PASS:?Set OE_PASS in .env}
-    depends_on:
-      mysql:
-        condition: service_healthy
-    healthcheck:
-      test: ['CMD-SHELL', 'curl -fsS http://localhost:80/interface/login/login.php || exit 1']
-      interval: 20s
-      timeout: 5s
-      retries: 10
-      start_period: 90s
     networks:
       - eopd_internal
 
@@ -63,23 +36,17 @@ services:
       BACKEND_PORT: 4000
       DB_HOST: mysql
       DB_PORT: 3306
-      DB_USER: ${MYSQL_USER:-openemr}
+      DB_USER: ${MYSQL_USER:-eopd}
       DB_PASSWORD: ${MYSQL_PASS:?Set MYSQL_PASS in .env}
-      DB_NAME: openemr
+      DB_NAME: ${DB_NAME:-eopd}
       ALLOWED_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN in .env}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       PATIENT_JWT_SECRET: ${PATIENT_JWT_SECRET:?Set PATIENT_JWT_SECRET in .env}
       DEV_PORTAL_PASSWORD: ${DEV_PORTAL_PASSWORD:?Set DEV_PORTAL_PASSWORD in .env}
-      OPENEMR_SITE: ${OPENEMR_SITE:-default}
-      OPENEMR_INTERNAL_URL: http://openemr
-      OPENEMR_PUBLIC_URL: ${OPENEMR_PUBLIC_URL:?Set OPENEMR_PUBLIC_URL in .env}
-      OPENEMR_CLIENT_ID: ${OPENEMR_CLIENT_ID:-}
-      OPENEMR_CLIENT_SECRET: ${OPENEMR_CLIENT_SECRET:-}
+      DEFAULT_ADMIN_PASSWORD: ${DEFAULT_ADMIN_PASSWORD:-admin123}
     depends_on:
       mysql:
         condition: service_healthy
-      openemr:
-        condition: service_started
     healthcheck:
       test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:4000/eopd-api/health || exit 1']
       interval: 15s
@@ -93,7 +60,5 @@ networks:
     driver: bridge
 
 volumes:
-  logvolume01: {}
-  sitevolume: {}
   databasevolume: {}
   eopd_uploads: {}

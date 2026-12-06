@@ -11,7 +11,7 @@ import { auditAndLogMiddleware } from './src/middleware/auth.js';
 import authRoutes from './src/routes/authRoutes.js';
 import devRoutes from './src/routes/devRoutes.js';
 import eopdRoutes from './src/routes/eopdRoutes.js';
-import { ensurePatientAuthRow } from './src/services/authService.js';
+import { ensureDefaultAdminAuth, ensurePatientAuthRow } from './src/services/authService.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(__dirname, 'public');
@@ -53,6 +53,7 @@ app.use((err, _req, res, _next) => {
 });
 
 initSchema(async () => {
+  await ensureDefaultAdminAuth();
   const existingPatients = await fetchAll('eopd_patients');
   for (const p of existingPatients) {
     await ensurePatientAuthRow(p);
@@ -60,7 +61,7 @@ initSchema(async () => {
 })
   .then(() => {
     app.listen(PORT, () => {
-      console.log(`E-OPD RS256-JWT DB API listening on port ${PORT}`);
+      console.log(`E-OPD HS256-JWT DB API listening on port ${PORT}`);
     });
   })
   .catch((err) => {

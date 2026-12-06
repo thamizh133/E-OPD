@@ -6,7 +6,7 @@ import { Router } from 'express';
 import { fetchAll, fetchBootstrap, parseJsonCol, pool } from '../config/db.js';
 import { hasAccess } from '../config/rbac.js';
 import { requireAuth, requirePerm } from '../middleware/auth.js';
-import { ensurePatientAuthRow, provisionOpenEmrUser } from '../services/authService.js';
+import { ensurePatientAuthRow, provisionStaffAuthUser } from '../services/authService.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -92,7 +92,7 @@ router.post('/staff', requireAuth, requirePerm('staff_profiles', 'update'), asyn
   }
 });
 
-// ADMIN creates or updates a staff member AND provisions their OpenEMR login credentials
+// ADMIN creates or updates a staff member AND provisions their login credentials
 router.post('/staff/provision', requireAuth, async (req, res) => {
   if (req.auth?.user?.role !== 'ADMIN') {
     return res.status(403).json({ error: 'Forbidden: ADMIN role required to provision staff logins' });
@@ -104,13 +104,11 @@ router.post('/staff/provision', requireAuth, async (req, res) => {
     if (!staff?.id || !staff?.role || !staff?.name || !uname || pw.length < 4) {
       return res.status(400).json({ error: 'Staff profile, login username, and password (min 4 chars) are required.' });
     }
-    await provisionOpenEmrUser({
+    await provisionStaffAuthUser({
       username: uname,
       password: pw,
       fullName: staff.name,
-      phone: staff.phoneNumber || '',
-      email: staff.email || '',
-      isAuthorized: staff.role === 'DOCTOR' ? 1 : 0,
+      role: staff.role,
     });
     const record = {
       ...staff,

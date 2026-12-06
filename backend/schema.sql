@@ -75,6 +75,15 @@ CREATE TABLE IF NOT EXISTS eopd_patient_auth (
   UNIQUE KEY uniq_patient_phone (phone_number)
 );
 
+CREATE TABLE IF NOT EXISTS eopd_staff_auth (
+  username VARCHAR(128) PRIMARY KEY,
+  role VARCHAR(32) NOT NULL,
+  name VARCHAR(128) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  active TINYINT(1) DEFAULT 1,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS eopd_audit_logs (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   actor_username VARCHAR(128) NOT NULL,
