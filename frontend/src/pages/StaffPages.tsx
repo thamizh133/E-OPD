@@ -220,7 +220,7 @@ export const AdminDashboardPage: React.FC = () => {
         {/* Right Panel: Lists (Page 2) */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div className="card">
-            <strong style={{ fontSize: 14, display: 'block', marginBottom: 8 }}>Lists (Flowchart Page 2)</strong>
+            <strong style={{ fontSize: 14, display: 'block', marginBottom: 8 }}>Quick Links</strong>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5 }}>
               <button className="btn btn-sm" style={{ justifyContent: 'space-between' }} onClick={() => navigate('Doctor_Profile_Page')}>
                 <span>Lists of Users</span>
@@ -394,7 +394,7 @@ export const StaffSignupPage: React.FC<StaffRolePageProps> = ({ targetRole, prof
         <div>
           <h2 style={{ margin: 0, fontSize: 18 }}>{meta.label} Registration</h2>
           <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
-            Exact flowchart registration attributes. Submits for Admin verification, login issuance & consent.
+            Submits staff details for Admin verification, credential issuance, and consent.
           </p>
         </div>
         <span className={`badge ${meta.badgeClass}`}>{meta.shortLabel}</span>

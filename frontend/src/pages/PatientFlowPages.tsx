@@ -54,7 +54,7 @@ export const NewPatientSignupPage: React.FC = () => {
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>Patient New Entry (New Registration)</h2>
             <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
-              Generates an OpenEHR MRN number on save. Nurse (`CRU`), Doctor/Admin (`CRUD`).
+              Generates a unique MRN number on save.
             </p>
           </div>
           <span className="badge flow-badge-NURSE">NURSE / DOCTOR</span>
@@ -69,7 +69,7 @@ export const NewPatientSignupPage: React.FC = () => {
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div className="form-grid">
             <div className="field">
-              <label>1. Name</label>
+              <label>Name</label>
               <input required disabled={!allowed} value={name} onChange={(e) => setName(e.target.value)} placeholder="Patient full name" />
             </div>
             <div className="field">
@@ -90,11 +90,11 @@ export const NewPatientSignupPage: React.FC = () => {
               />
             </div>
             <div className="field">
-              <label>2. Age</label>
+              <label>Age</label>
               <input type="number" min={0} required disabled={!allowed} value={age} onChange={(e) => setAge(Number(e.target.value))} />
             </div>
             <div className="field">
-              <label>3. Sex</label>
+              <label>Sex</label>
               <select disabled={!allowed} value={sex} onChange={(e) => setSex(e.target.value as Patient['sex'])}>
                 <option value="Male">Male</option>
                 <option value="Female">Female</option>
@@ -102,27 +102,27 @@ export const NewPatientSignupPage: React.FC = () => {
               </select>
             </div>
             <div className="field">
-              <label>4. Address</label>
+              <label>Address</label>
               <input required disabled={!allowed} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Street, City" />
             </div>
             <div className="field">
-              <label>5. Government ID Number (Optional)</label>
+              <label>Government ID Number (Optional)</label>
               <input disabled={!allowed} value={govIdOptional} onChange={(e) => setGovIdOptional(e.target.value)} placeholder="Aadhaar / PAN / Optional" />
             </div>
             <div className="field">
-              <label>6. Phone Number</label>
+              <label>Phone Number</label>
               <input required disabled={!allowed} value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} placeholder="10-digit mobile" />
             </div>
             <div className="field">
-              <label>7. Height (cm)</label>
+              <label>Height (cm)</label>
               <input type="number" required disabled={!allowed} value={heightCm} onChange={(e) => setHeightCm(Number(e.target.value))} />
             </div>
             <div className="field">
-              <label>8. Weight (kg)</label>
+              <label>Weight (kg)</label>
               <input type="number" required disabled={!allowed} value={weightKg} onChange={(e) => setWeightKg(Number(e.target.value))} />
             </div>
             <div className="field">
-              <label>10. Differently Abled</label>
+              <label>Differently Abled</label>
               <select disabled={!allowed} value={differentlyAbled ? 'yes' : 'no'} onChange={(e) => setDifferentlyAbled(e.target.value === 'yes')}>
                 <option value="no">No</option>
                 <option value="yes">Yes</option>
@@ -433,7 +433,7 @@ export const PatientVitalsPage: React.FC = () => {
         <div>
           <h2 style={{ margin: 0, fontSize: 18 }}>Patient Vitals & Complaints (Visit Entry)</h2>
           <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
-            Nurse (`CRU`), Doctor (`CRUD`). Records Temp, SpO2, PR, BP, Weight, Height and routes to Triage.
+            Records Temp, SpO2, PR, BP, Weight, Height and routes the patient to Triage.
           </p>
         </div>
         <span className="badge flow-badge-NURSE">

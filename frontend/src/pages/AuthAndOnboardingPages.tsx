@@ -289,9 +289,9 @@ export const ClinicRegistrationPage: React.FC = () => {
     <div className="card">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
         <div>
-          <h2 style={{ margin: 0, fontSize: 18 }}>New Clinic Details Form (13 Onboarding Attributes)</h2>
+          <h2 style={{ margin: 0, fontSize: 18 }}>Clinic Registration</h2>
           <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
-            On submission, routes to Form Approval Pending Page; on approval, opens Admin Dashboard.
+            Submit establishment details for verification and onboarding.
           </p>
         </div>
         <span className="badge flow-badge-FORMS">ADMIN / ENTITY</span>
@@ -300,7 +300,7 @@ export const ClinicRegistrationPage: React.FC = () => {
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div className="form-grid">
           <div className="field">
-            <label>1.1 Registration Mode</label>
+            <label>Registration Mode</label>
             <select
               value={form.registrationType}
               onChange={(e) => setForm({ ...form, registrationType: e.target.value as ClinicRegistration['registrationType'] })}
@@ -310,30 +310,30 @@ export const ClinicRegistrationPage: React.FC = () => {
             </select>
           </div>
           <div className="field">
-            <label>1. Owner / Applicant Name</label>
+            <label>Owner / Applicant Name</label>
             <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           </div>
           <div className="field">
-            <label>2. Establishment Name</label>
+            <label>Establishment Name</label>
             <input required value={form.establishmentName} onChange={(e) => setForm({ ...form, establishmentName: e.target.value })} />
           </div>
           <div className="field">
-            <label>3. Establishment Registration Number</label>
+            <label>Establishment Registration Number</label>
             <input required value={form.establishmentRegNumber} onChange={(e) => setForm({ ...form, establishmentRegNumber: e.target.value })} />
           </div>
           <div className="field">
-            <label>4. Facility Required</label>
+            <label>Facility Required</label>
             <input value={form.facilityRequired} onChange={(e) => setForm({ ...form, facilityRequired: e.target.value })} />
           </div>
           <div className="field">
-            <label>13. Number of Beds</label>
+            <label>Number of Beds</label>
             <input type="number" min={0} value={form.bedCount} onChange={(e) => setForm({ ...form, bedCount: Number(e.target.value) })} />
           </div>
         </div>
 
         <div className="form-grid">
           <div className="field">
-            <label>5. Bio-Waste Disposal Facility Opted?</label>
+            <label>Bio-Waste Disposal Facility Opted?</label>
             <select value={form.bioWasteOpted ? 'yes' : 'no'} onChange={(e) => setForm({ ...form, bioWasteOpted: e.target.value === 'yes' })}>
               <option value="yes">Yes</option>
               <option value="no">No</option>
@@ -341,19 +341,19 @@ export const ClinicRegistrationPage: React.FC = () => {
           </div>
           {form.bioWasteOpted && (
             <div className="field">
-              <label>5.1 Name of Disposal Facilitator</label>
+              <label>Name of Disposal Facilitator</label>
               <input value={form.disposalFacilitatorName} onChange={(e) => setForm({ ...form, disposalFacilitatorName: e.target.value })} />
             </div>
           )}
           <div className="field">
-            <label>6. Have Pharmacy Facility?</label>
+            <label>Have Pharmacy Facility?</label>
             <select value={form.hasPharmacy ? 'yes' : 'no'} onChange={(e) => setForm({ ...form, hasPharmacy: e.target.value === 'yes' })}>
               <option value="yes">Yes</option>
               <option value="no">No</option>
             </select>
           </div>
           <div className="field">
-            <label>7. Have Lab Facility?</label>
+            <label>Have Lab Facility?</label>
             <select value={form.hasLab ? 'yes' : 'no'} onChange={(e) => setForm({ ...form, hasLab: e.target.value === 'yes' })}>
               <option value="yes">Yes</option>
               <option value="no">No</option>
@@ -363,7 +363,7 @@ export const ClinicRegistrationPage: React.FC = () => {
 
         <div className="form-grid">
           <div className="field">
-            <label>8.1 Nursing Staffs</label>
+            <label>Nursing Staff</label>
             <input
               type="number"
               min={0}
@@ -372,7 +372,7 @@ export const ClinicRegistrationPage: React.FC = () => {
             />
           </div>
           <div className="field">
-            <label>8.2 Pharmacists</label>
+            <label>Pharmacists</label>
             <input
               type="number"
               min={0}
@@ -381,7 +381,7 @@ export const ClinicRegistrationPage: React.FC = () => {
             />
           </div>
           <div className="field">
-            <label>8.3 Lab Technicians</label>
+            <label>Lab Technicians</label>
             <input
               type="number"
               min={0}
@@ -390,7 +390,7 @@ export const ClinicRegistrationPage: React.FC = () => {
             />
           </div>
           <div className="field">
-            <label>8.4 Other Staffs</label>
+            <label>Other Staff</label>
             <input
               type="number"
               min={0}
@@ -399,7 +399,7 @@ export const ClinicRegistrationPage: React.FC = () => {
             />
           </div>
           <div className="field">
-            <label>9. Number of Doctors (Register for each doctor name)</label>
+            <label>Number of Doctors</label>
             <input
               type="number"
               min={1}
@@ -419,7 +419,7 @@ export const ClinicRegistrationPage: React.FC = () => {
           <div className="form-grid">
             {Array.from({ length: form.doctorCount }, (_, idx) => (
               <div className="field" key={`doc-name-${idx}`}>
-                <label>9.{idx + 1} Doctor {idx + 1} Name</label>
+                <label>Doctor {idx + 1} Name</label>
                 <input
                   value={(form.doctorNames || [])[idx] || ''}
                   onChange={(e) => {
@@ -436,22 +436,12 @@ export const ClinicRegistrationPage: React.FC = () => {
 
         <div className="form-grid">
           <div className="field">
-            <label>10. Pharmacy DIN Number</label>
+            <label>Pharmacy DIN Number</label>
             <input value={form.pharmacyDIN} onChange={(e) => setForm({ ...form, pharmacyDIN: e.target.value })} />
           </div>
           <div className="field">
-            <label>11. GSTIN Number</label>
+            <label>GSTIN Number</label>
             <input value={form.gstin} onChange={(e) => setForm({ ...form, gstin: e.target.value })} />
-          </div>
-          <div className="field">
-            <label>12. Facilities Needed in App (Inventory)</label>
-            <select
-              value={form.inventoryMode}
-              onChange={(e) => setForm({ ...form, inventoryMode: e.target.value as ClinicRegistration['inventoryMode'] })}
-            >
-              <option value="Self Made Inventory">12.1 Self Made Inventory</option>
-              <option value="Inventory assistance">12.2 Inventory assistance</option>
-            </select>
           </div>
           <div className="field">
             <label>Clinic Address</label>
@@ -493,7 +483,7 @@ export const ApprovalPendingPage: React.FC = () => {
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>Form Approval Pending, Credentials & Consent</h2>
             <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>
-              Flowchart Gate: Verify details → Create & share Login Credentials → Get individual Consent Form.
+              Verify staff details, issue login credentials, and collect individual consent.
             </p>
           </div>
           <span className="badge flow-badge-PENDING">Clinic Status: {clinic.approvalStatus}</span>
@@ -709,21 +699,7 @@ export const SettingsPage: React.FC = () => {
         <h2 style={{ margin: '0 0 12px', fontSize: 18 }}>Settings Page</h2>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div className="field">
-          <label>App Inventory Mode (Attribute 12)</label>
-          <select
-            disabled={!editable}
-            value={clinic.inventoryMode}
-            onChange={(e) =>
-              saveClinic({ ...clinic, inventoryMode: e.target.value as ClinicRegistration['inventoryMode'] })
-            }
-          >
-            <option value="Self Made Inventory">12.1 Self Made Inventory</option>
-            <option value="Inventory assistance">12.2 Inventory assistance</option>
-          </select>
-        </div>
-
-        <div className="field">
-          <label>Bio-Waste Disposal Facilitator (Attribute 5.1)</label>
+          <label>Bio-Waste Disposal Facilitator</label>
           <input
             disabled={!editable}
             value={clinic.disposalFacilitatorName}

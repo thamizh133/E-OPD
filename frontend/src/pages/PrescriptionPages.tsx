@@ -110,7 +110,7 @@ export const EPrescriptionGenerationPage: React.FC = () => {
               Prefetches Clinic, Doctor, Patient, Vitals & Disease History; lists drugs directly from Inventory.
             </p>
           </div>
-          <span className="badge flow-badge-DOCTOR">DOCTOR · CRUD</span>
+          <span className="badge flow-badge-DOCTOR">DOCTOR</span>
         </div>
 
         {!allowed && (

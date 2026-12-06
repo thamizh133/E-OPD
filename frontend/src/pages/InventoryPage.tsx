@@ -123,7 +123,7 @@ export const InventoryPage: React.FC = () => {
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>Inventory Registration & Dynamic Forms</h2>
             <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
-              Tasks: CRUD operations · EXCEL fetch · Intent Alerts Automations. (Admin: CRUD, Pharmacist: CRU)
+              Manage stock entries, bulk Excel/CSV imports, and low-stock reorder alerts.
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -211,7 +211,7 @@ export const InventoryPage: React.FC = () => {
               <input type="number" min={1} value={stripsCount} onChange={(e) => setStripsCount(Number(e.target.value))} />
             </div>
             <div className="field">
-              <label>Intent Alert Threshold</label>
+              <label>Low-Stock Reorder Threshold</label>
               <input type="number" min={1} value={reorderLevel} onChange={(e) => setReorderLevel(Number(e.target.value))} />
             </div>
             <div className="field">
@@ -236,7 +236,7 @@ export const InventoryPage: React.FC = () => {
 
       {inventory.some((i) => i.stockQuantity <= i.reorderLevel) && (
         <div className="badge flow-badge-ALERT" style={{ padding: '8px 12px', borderRadius: 8, whiteSpace: 'normal' }}>
-          <AlertTriangle size={14} /> Intent Alerts Automation: {inventory.filter((i) => i.stockQuantity <= i.reorderLevel).length} item(s) at or below reorder threshold.
+          <AlertTriangle size={14} /> Low-Stock Alerts: {inventory.filter((i) => i.stockQuantity <= i.reorderLevel).length} item(s) at or below reorder threshold.
         </div>
       )}
 

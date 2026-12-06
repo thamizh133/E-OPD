@@ -58,7 +58,7 @@ export const LabReportEntryPage: React.FC = () => {
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>Lab Requests, Sample Collection & Barcode Generation</h2>
             <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
-              Lab Tech (`READ lab test request` from E-Rx, `CRU` on Test Reports).
+              Review lab test requests from E-Prescriptions and record or update test reports.
             </p>
           </div>
           <span className="badge flow-badge-LAB_TECH">
@@ -148,7 +148,7 @@ export const LabReportEntryPage: React.FC = () => {
       {/* User can CRUD Tests (Grouped / Individual) */}
       <div className="card">
         <strong style={{ fontSize: 15, display: 'block', marginBottom: 10 }}>
-          Lab Tests Catalog (`User can CRUD Tests` — Grouped / Individual)
+          Lab Tests Catalog (Grouped / Individual)
         </strong>
 
         {canCrudCatalog && (
@@ -281,7 +281,7 @@ export const LabReportCreatePage: React.FC = () => {
             Patient: <b>{pt?.name}</b> ({draft.patientMrn}) · Ref. By: {draft.referredByDoctor}
           </p>
         </div>
-        <span className="badge flow-badge-LAB_TECH">LAB TECH · CRU</span>
+        <span className="badge flow-badge-LAB_TECH">LAB TECH</span>
       </div>
 
       <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>

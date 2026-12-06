@@ -146,7 +146,7 @@ export const BillingPage: React.FC = () => {
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>Pharmacy & Billing (Drug Delivery · MRP-Inclusive GST)</h2>
             <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
-              Pharmacist: READ E-Prescription · CRU Billing & Proprietary Items · Supports `? QUANTITY CHANGE`, CGST/SGST & Cash/UPI.
+              Dispense E-Prescriptions or proprietary items with CGST/SGST calculation and Cash/UPI billing.
             </p>
           </div>
           <span className="badge flow-badge-PHARMACIST">
@@ -156,10 +156,10 @@ export const BillingPage: React.FC = () => {
 
         <div className="filter-pills" style={{ marginTop: 14, marginBottom: 0 }}>
           <button className={`pill-btn ${tab === 'E-Prescription' ? 'active' : ''}`} onClick={() => setTab('E-Prescription')}>
-            Billing from E-Prescription (READ Rx)
+            Billing from E-Prescription
           </button>
           <button className={`pill-btn ${tab === 'Proprietary' ? 'active' : ''}`} onClick={() => setTab('Proprietary')}>
-            Billing of Proprietary Items (CRU)
+            Billing of Proprietary Items
           </button>
         </div>
       </div>

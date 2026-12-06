@@ -128,6 +128,8 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     setGlobalSearch,
     navigate,
     logoutUser,
+    apiError,
+    clearApiError,
     acknowledgeAlert,
   } = useEopd();
 
@@ -197,7 +199,6 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <span style={{ fontWeight: 800, fontSize: 15, letterSpacing: '-0.01em' }}>E-OPD</span>
-              <span className="badge">{roleMeta.shortLabel}</span>
             </div>
             <div style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
               <Database size={11} /> Clinical Database
@@ -265,7 +266,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 )}
               </div>
               <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                {currentPage.replace(/_/g, ' ')} · <code>{PAGE_ROUTES[currentPage]}</code>
+                {currentPage.replace(/_/g, ' ')}
               </div>
             </div>
           </div>
@@ -312,7 +313,30 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         </header>
 
         <div className="page-scroll">
-          <main className="page-content">{children}</main>
+          <main className="page-content">
+            {apiError && (
+              <div
+                role="alert"
+                className="flow-badge-ALERT"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                  padding: '10px 14px',
+                  borderRadius: 8,
+                  marginBottom: 14,
+                  fontSize: 13,
+                }}
+              >
+                <span>{apiError}</span>
+                <button className="btn btn-sm" onClick={clearApiError}>
+                  Dismiss
+                </button>
+              </div>
+            )}
+            {children}
+          </main>
         </div>
       </div>
 

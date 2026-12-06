@@ -35,7 +35,6 @@ export const INITIAL_CLINIC: ClinicRegistration = {
   doctorNames: [],
   pharmacyDIN: '',
   gstin: '',
-  inventoryMode: 'Self Made Inventory',
   bedCount: 0,
   address: '',
   contactNumber: '',

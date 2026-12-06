@@ -68,6 +68,8 @@ interface EopdContextValue extends PersistedState {
   loggedInUser: SessionUser | null;
   jwtMeta: JwtMeta | null;
   authChecking: boolean;
+  apiError: string | null;
+  clearApiError: () => void;
   selectedPatientMrn: string;
   selectedVisitId: string;
   selectedPrescriptionId: string;
@@ -128,6 +130,15 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [selectedPrescriptionId, setSelectedPrescriptionId] = useState<string>('');
   const [selectedLabReportId, setSelectedLabReportId] = useState<string>('');
   const [globalSearch, setGlobalSearch] = useState('');
+  const [apiError, setApiError] = useState<string | null>(null);
+
+  const clearApiError = () => setApiError(null);
+
+  const handleDbError = (action: string, err: unknown) => {
+    const msg = err instanceof Error && err.message ? err.message : 'Database request failed';
+    setApiError(`${action}: ${msg}`);
+    void reloadFromDb();
+  };
 
   const reloadFromDb = async () => {
     try {
@@ -285,7 +296,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
       .then((res) => {
         if (res.clinic) setState((prev) => ({ ...prev, clinic: res.clinic }));
       })
-      .catch(() => {});
+      .catch((err) => handleDbError('Save clinic failed', err));
   };
 
   const approveClinic = () => {
@@ -296,7 +307,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
       .then((res) => {
         if (res.clinic) setState((prev) => ({ ...prev, clinic: res.clinic }));
       })
-      .catch(() => {});
+      .catch((err) => handleDbError('Approve clinic failed', err));
   };
 
   const upsertStaff = (member: StaffMember) => {
@@ -308,13 +319,13 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
     });
     if (!loggedInUser) {
-      void eopdDb.publicRegisterStaff(member).catch(() => {});
+      void eopdDb.publicRegisterStaff(member).catch((err) => handleDbError('Staff registration failed', err));
       return;
     }
     void eopdDb
       .upsertStaff(member)
       .then((res) => setState((prev) => ({ ...prev, staff: res.staff })))
-      .catch(() => {});
+      .catch((err) => handleDbError('Save staff failed', err));
   };
 
   const verifyAndCreateCredentials = (staffId: string, username: string) => {
@@ -355,7 +366,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void eopdDb
       .upsertPatient(newPatient)
       .then((res) => setState((prev) => ({ ...prev, patients: res.patients })))
-      .catch(() => {});
+      .catch((err) => handleDbError('Register patient failed', err));
     return newPatient;
   };
 
@@ -367,7 +378,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void eopdDb
       .upsertPatient(patient)
       .then((res) => setState((prev) => ({ ...prev, patients: res.patients })))
-      .catch(() => {});
+      .catch((err) => handleDbError('Update patient failed', err));
   };
 
   const createOrUpdateVisit = (visitInput: Omit<VisitEntry, 'id' | 'createdAt'> & { id?: string }): VisitEntry => {
@@ -412,7 +423,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void eopdDb
       .upsertVisit(visit)
       .then((res) => setState((prev) => ({ ...prev, visits: res.visits })))
-      .catch(() => {});
+      .catch((err) => handleDbError('Save visit failed', err));
     if (isAbnormal || visit.triagePriority === 'Urgent') {
       const ptObj = state.patients.find((p) => p.mrn === visit.patientMrn);
       const activeDocs = state.staff
@@ -430,7 +441,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
           acknowledged: false,
         })
         .then((res) => setState((prev) => ({ ...prev, alerts: res.alerts })))
-        .catch(() => {});
+        .catch((err) => handleDbError('Create urgent alert failed', err));
     }
     return visit;
   };
@@ -477,7 +488,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void eopdDb
       .upsertVisit(updated)
       .then((res) => setState((prev) => ({ ...prev, visits: res.visits })))
-      .catch(() => {});
+      .catch((err) => handleDbError('Update visit stage failed', err));
     if (escalatedToUrgent) {
       const pt = state.patients.find((p) => p.mrn === updated.patientMrn);
       const activeDocs = state.staff
@@ -495,7 +506,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
           acknowledged: false,
         })
         .then((res) => setState((prev) => ({ ...prev, alerts: res.alerts })))
-        .catch(() => {});
+        .catch((err) => handleDbError('Create escalation alert failed', err));
     }
   };
 
@@ -666,8 +677,8 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setState((prev) => ({ ...prev, labReports: lrRes.labReports }));
           }
         }
-      } catch {
-        // ignore
+      } catch (err) {
+        handleDbError('Save prescription failed', err);
       }
     })();
 
@@ -682,7 +693,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void eopdDb
       .deletePrescription(id)
       .then((res) => setState((prev) => ({ ...prev, prescriptions: res.prescriptions })))
-      .catch(() => {});
+      .catch((err) => handleDbError('Delete prescription failed', err));
   };
 
   const upsertInventoryItem = (item: InventoryItem) => {
@@ -694,7 +705,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
         nextAlerts.unshift({
           id: `ALT-INV-${Date.now()}`,
           type: 'Warning',
-          title: `Intent Alert: Low Stock (${item.brandName || item.genericName})`,
+          title: `Low Stock Alert (${item.brandName || item.genericName})`,
           message: `Batch ${item.batchNo} has ${item.stockQuantity} ${item.units} (threshold: ${item.reorderLevel}).`,
           roleColor: 'PHARMACIST',
           pageLink: 'Inventory_Page',
@@ -707,7 +718,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void eopdDb
       .upsertInventory(item)
       .then((res) => setState((prev) => ({ ...prev, inventory: res.inventory })))
-      .catch(() => {});
+      .catch((err) => handleDbError('Save inventory item failed', err));
   };
 
   const deleteInventoryItem = (id: string) => {
@@ -718,7 +729,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void eopdDb
       .deleteInventory(id)
       .then((res) => setState((prev) => ({ ...prev, inventory: res.inventory })))
-      .catch(() => {});
+      .catch((err) => handleDbError('Delete inventory item failed', err));
   };
 
   const importInventoryRows = (items: InventoryItem[]) => {
@@ -728,7 +739,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
         .map((i) => ({
           id: `ALT-XLS-${i.id}-${Date.now()}`,
           type: 'Warning',
-          title: `Intent Alert: Low Stock Imported (${i.brandName || i.genericName})`,
+          title: `Low Stock Imported (${i.brandName || i.genericName})`,
           message: `Batch ${i.batchNo} imported with ${i.stockQuantity} ${i.units} (threshold: ${i.reorderLevel}).`,
           roleColor: 'PHARMACIST',
           pageLink: 'Inventory_Page',
@@ -744,7 +755,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void eopdDb
       .bulkInventory(items)
       .then((res) => setState((prev) => ({ ...prev, inventory: res.inventory })))
-      .catch(() => {});
+      .catch((err) => handleDbError('Import inventory failed', err));
   };
 
   const upsertLabCatalogItem = (item: LabTestCatalogItem) => {
@@ -760,7 +771,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void eopdDb
       .upsertLabCatalog(item)
       .then((res) => setState((prev) => ({ ...prev, labCatalog: res.labCatalog })))
-      .catch(() => {});
+      .catch((err) => handleDbError('Save lab test failed', err));
   };
 
   const deleteLabCatalogItem = (id: string) => {
@@ -771,7 +782,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void eopdDb
       .deleteLabCatalog(id)
       .then((res) => setState((prev) => ({ ...prev, labCatalog: res.labCatalog })))
-      .catch(() => {});
+      .catch((err) => handleDbError('Delete lab test failed', err));
   };
 
   const saveLabReport = (report: LabReport) => {
@@ -783,7 +794,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void eopdDb
       .upsertLabReport(report)
       .then((res) => setState((prev) => ({ ...prev, labReports: res.labReports })))
-      .catch(() => {});
+      .catch((err) => handleDbError('Save lab report failed', err));
   };
 
   const finalizeBill = (
@@ -820,7 +831,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
           newAlerts.push({
             id: `ALT-STK-${inv.id}-${Date.now()}`,
             type: 'Warning',
-            title: `Intent Alert: Low Stock (${inv.brandName})`,
+            title: `Low Stock Alert (${inv.brandName})`,
             message: `Stock dropped to ${nextStock} ${inv.units} after Sale ${bill.saleId}.`,
             roleColor: 'PHARMACIST',
             pageLink: 'Inventory_Page',
@@ -867,8 +878,8 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setState((prev) => ({ ...prev, visits: vRes.visits }));
           }
         }
-      } catch {
-        // ignore
+      } catch (err) {
+        handleDbError('Finalize bill failed', err);
       }
     })();
 
@@ -883,7 +894,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void eopdDb
       .ackAlert(id)
       .then((res) => setState((prev) => ({ ...prev, alerts: res.alerts })))
-      .catch(() => {});
+      .catch((err) => handleDbError('Acknowledge alert failed', err));
   };
 
   const addAlert = (alert: Omit<AlertDialogue, 'id' | 'timestamp' | 'acknowledged'>) => {
@@ -900,7 +911,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void eopdDb
       .addAlert(newAlert)
       .then((res) => setState((prev) => ({ ...prev, alerts: res.alerts })))
-      .catch(() => {});
+      .catch((err) => handleDbError('Create alert failed', err));
   };
 
   const resetDemoData = () => {
@@ -914,6 +925,8 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loggedInUser,
         jwtMeta,
         authChecking,
+        apiError,
+        clearApiError,
         selectedPatientMrn,
         selectedVisitId,
         selectedPrescriptionId,

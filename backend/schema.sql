@@ -74,3 +74,14 @@ CREATE TABLE IF NOT EXISTS eopd_patient_auth (
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   UNIQUE KEY uniq_patient_phone (phone_number)
 );
+
+CREATE TABLE IF NOT EXISTS eopd_audit_logs (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  actor_username VARCHAR(128) NOT NULL,
+  actor_role VARCHAR(32) NOT NULL,
+  action VARCHAR(64) NOT NULL,
+  entity_type VARCHAR(64) NOT NULL,
+  entity_id VARCHAR(128) NOT NULL,
+  ip_address VARCHAR(64) DEFAULT '',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);

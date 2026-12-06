@@ -55,6 +55,7 @@ services:
     security_opt:
       - no-new-privileges:true
     environment:
+      NODE_ENV: production
       PORT: 4000
       DB_HOST: mysql
       DB_PORT: 3306
@@ -63,6 +64,7 @@ services:
       DB_NAME: openemr
       ALLOWED_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN in .env}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      PATIENT_JWT_SECRET: ${PATIENT_JWT_SECRET:?Set PATIENT_JWT_SECRET in .env}
       OPENEMR_SITE: ${OPENEMR_SITE:-default}
       OPENEMR_INTERNAL_URL: http://openemr
       OPENEMR_PUBLIC_URL: ${OPENEMR_PUBLIC_URL:?Set OPENEMR_PUBLIC_URL in .env}

@@ -56,7 +56,6 @@ export interface ClinicRegistration {
   doctorNames?: string[];
   pharmacyDIN: string;
   gstin: string;
-  inventoryMode: 'Self Made Inventory' | 'Inventory assistance';
   bedCount: number;
   address: string;
   contactNumber: string;

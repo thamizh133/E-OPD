@@ -21,8 +21,12 @@ const OPENEMR_JWKS_URL = `${OPENEMR_INTERNAL_URL}/oauth2/${OPENEMR_SITE}/jwk`;
 const OPENEMR_CLIENT_ID = process.env.OPENEMR_CLIENT_ID || '';
 const OPENEMR_CLIENT_SECRET = process.env.OPENEMR_CLIENT_SECRET || '';
 const COOKIE_SECURE = process.env.COOKIE_SECURE === 'true';
+const rawPatientSecret = process.env.PATIENT_JWT_SECRET || '';
+if (process.env.NODE_ENV === 'production' && rawPatientSecret.length < 32) {
+  throw new Error('PATIENT_JWT_SECRET env var (min 32 chars) is required in production');
+}
 const PATIENT_JWT_SECRET = crypto.createSecretKey(
-  Buffer.from(process.env.PATIENT_JWT_SECRET || 'eopd-patient-portal-dev-secret-change-in-prod-32bytes', 'utf8')
+  Buffer.from(rawPatientSecret || 'eopd-patient-portal-dev-secret-change-in-prod-32bytes', 'utf8')
 );
 const PATIENT_JWT_ISSUER = 'eopd-patient-portal';
 
@@ -45,6 +49,27 @@ app.use((req, res, next) => {
     const ms = Date.now() - start;
     const who = req.auth?.user ? ` [${req.auth.user.username}:${req.auth.user.role}]` : '';
     console.log(`${new Date().toISOString()} "${req.method} ${req.originalUrl}" ${res.statusCode} ${ms}ms${who}`);
+    if (
+      res.statusCode < 400 &&
+      ['POST', 'PUT', 'DELETE'].includes(req.method) &&
+      req.auth?.user &&
+      !req.originalUrl.startsWith('/eopd-api/auth/logout')
+    ) {
+      const entityId = String(req.body?.mrn || req.body?.saleId || req.body?.id || req.params?.id || '-');
+      void pool
+        .query(
+          'INSERT INTO eopd_audit_logs (actor_username, actor_role, action, entity_type, entity_id, ip_address) VALUES (?, ?, ?, ?, ?, ?)',
+          [
+            req.auth.user.username,
+            req.auth.user.role,
+            req.method,
+            req.originalUrl.split('?')[0],
+            entityId.slice(0, 128),
+            String(req.ip || '').slice(0, 64),
+          ]
+        )
+        .catch(() => {});
+    }
   });
   next();
 });
@@ -921,6 +946,16 @@ app.post('/eopd-api/alerts', requireAuth, async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: String(err) });
   }
+});
+
+app.get('/eopd-api/audit-logs', requireAuth, (req, res) => {
+  if (req.auth?.user?.role !== 'ADMIN') {
+    return res.status(403).json({ error: 'Forbidden: ADMIN role required to view audit logs' });
+  }
+  return pool
+    .query('SELECT id, actor_username, actor_role, action, entity_type, entity_id, ip_address, created_at FROM eopd_audit_logs ORDER BY id DESC LIMIT 200')
+    .then(([rows]) => res.json({ auditLogs: rows }))
+    .catch((err) => res.status(500).json({ error: String(err) }));
 });
 
 app.post('/eopd-api/alerts/:id/ack', requireAuth, async (req, res) => {
