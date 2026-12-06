@@ -52,6 +52,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     title: 'Staff Profiles',
     items: [
+      { id: 'Admin_Profile_Page', label: 'Admin Profile', icon: <UserCheck size={15} /> },
       { id: 'Doctor_Profile_Page', label: 'Doctor Profile', icon: <Stethoscope size={15} /> },
       { id: 'Nurse_Profile_Page', label: 'Nurse Profile', icon: <UserCheck size={15} /> },
       { id: 'Lab_Technician_Profile_Page', label: 'Lab Tech Profile', icon: <FlaskConical size={15} /> },

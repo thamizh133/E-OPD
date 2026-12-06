@@ -89,6 +89,7 @@ interface EopdContextValue extends PersistedState {
   saveClinic: (clinic: ClinicRegistration) => void;
   approveClinic: () => void;
   upsertStaff: (member: StaffMember) => void;
+  deleteStaffMember: (id: string) => void;
   provisionStaff: (member: StaffMember, username: string, password: string) => Promise<void>;
   verifyAndCreateCredentials: (staffId: string, username: string, password?: string) => void;
   signStaffConsent: (staffId: string) => void;
@@ -332,6 +333,17 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const provisionStaff = async (member: StaffMember, username: string, password: string) => {
     const res = await eopdDb.provisionStaff(member, username, password);
     setState((prev) => ({ ...prev, staff: res.staff }));
+  };
+
+  const deleteStaffMember = (id: string) => {
+    setState((prev) => ({
+      ...prev,
+      staff: prev.staff.filter((s) => s.id !== id),
+    }));
+    void eopdDb
+      .deleteStaff(id)
+      .then((res) => setState((prev) => ({ ...prev, staff: res.staff })))
+      .catch((err) => handleDbError('Delete user failed', err));
   };
 
   const verifyAndCreateCredentials = (staffId: string, username: string, password?: string) => {
@@ -964,6 +976,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
         saveClinic,
         approveClinic,
         upsertStaff,
+        deleteStaffMember,
         provisionStaff,
         verifyAndCreateCredentials,
         signStaffConsent,

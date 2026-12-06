@@ -2,6 +2,7 @@
 node_modules/
 frontend/node_modules/
 sample-exports
+uploads
 
 # Build outputs
 dist/

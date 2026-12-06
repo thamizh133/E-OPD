@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { eopdDb } from '../api/eopdDbClient';
-import { AlertTriangle, CheckCircle2, Edit3, Eye, Plus } from '../components/Icons';
+import { AlertTriangle, CheckCircle2, Edit3, Eye, Plus, Trash2 } from '../components/Icons';
 import { PasswordInput } from '../components/PasswordInput';
 
 const MAX_CERT_BYTES = 4.5 * 1024 * 1024;
@@ -60,7 +60,7 @@ async function readAndUploadCertificate(file: File): Promise<{ fileName: string;
   return { fileName: res.fileName, url: res.url };
 }
 import { useEopd } from '../context/EopdContext';
-import { ROLE_META, canEdit, isPageAllowedForRole } from '../data/rbac';
+import { ROLE_META, canDelete, canEdit, isPageAllowedForRole } from '../data/rbac';
 import { SlideDrawer } from '../components/SlideDrawer';
 import { PageId, Role, StaffMember, VisitEntry } from '../types/eopd';
 
@@ -389,13 +389,14 @@ export const AdminDashboardPage: React.FC = () => {
 };
 
 interface StaffRolePageProps {
-  targetRole: Exclude<Role, 'ADMIN' | 'PATIENT'>;
+  targetRole: Exclude<Role, 'PATIENT'>;
   profilePage: PageId;
 }
 
 export const StaffSignupPage: React.FC<StaffRolePageProps> = ({ targetRole, profilePage }) => {
   const { loggedInUser, provisionStaff, navigate } = useEopd();
   const isDoctor = targetRole === 'DOCTOR';
+  const isAdmin = targetRole === 'ADMIN';
   const meta = ROLE_META[targetRole];
 
   const [name, setName] = useState('');
@@ -405,6 +406,7 @@ export const StaffSignupPage: React.FC<StaffRolePageProps> = ({ targetRole, prof
   const [degreeCert, setDegreeCert] = useState('');
   const [degreeCertUrl, setDegreeCertUrl] = useState('');
   const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
   const [loginUsername, setLoginUsername] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [regNo, setRegNo] = useState('');
@@ -422,15 +424,19 @@ export const StaffSignupPage: React.FC<StaffRolePageProps> = ({ targetRole, prof
     e.preventDefault();
     setFormErr('');
     if (!name.trim() || !degree.trim()) {
-      setFormErr('Name and Degree are required.');
+      setFormErr('Name and Education / Degree are required.');
       return;
     }
     if (phone.replace(/[^0-9]/g, '').length < 7) {
       setFormErr('Please enter a valid phone number.');
       return;
     }
-    if (age < 18 || age > 100) {
+    if (!Number.isFinite(age) || age < 18 || age > 100) {
       setFormErr('Age must be between 18 and 100.');
+      return;
+    }
+    if (!sex) {
+      setFormErr('Sex is required.');
       return;
     }
     if (loginUsername.trim().length < 3 || loginPassword.length < 4) {
@@ -447,6 +453,7 @@ export const StaffSignupPage: React.FC<StaffRolePageProps> = ({ targetRole, prof
       degreeCertificateName: degreeCert || 'Not uploaded',
       degreeCertificateUrl: degreeCertUrl || undefined,
       phoneNumber: phone.trim(),
+      ...(email.trim() ? { email: email.trim() } : {}),
       loginUsername: loginUsername.trim().toLowerCase(),
       ...(isDoctor
         ? {
@@ -455,7 +462,7 @@ export const StaffSignupPage: React.FC<StaffRolePageProps> = ({ targetRole, prof
           ePrescriptionService: eRxService,
         }
         : {
-          experienceYears: expYears,
+          ...(!isAdmin ? { experienceYears: expYears } : {}),
           experienceCertificateName: expCert || 'Not uploaded',
           experienceCertificateUrl: expCertUrl || undefined,
         }),
@@ -491,8 +498,8 @@ export const StaffSignupPage: React.FC<StaffRolePageProps> = ({ targetRole, prof
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div className="form-grid">
           <div className="field">
-            <label>Name<span className="req">*</span></label>
-            <input required value={name} onChange={(e) => setName(e.target.value)} placeholder={`Enter ${meta.label} name`} />
+            <label>{isAdmin ? 'Full Name' : 'Name'}<span className="req">*</span></label>
+            <input required value={name} onChange={(e) => setName(e.target.value)} placeholder={isAdmin ? 'Clinic Administrator' : `Enter ${meta.label} name`} />
           </div>
           <div className="field">
             <label>Age<span className="req">*</span></label>
@@ -500,7 +507,7 @@ export const StaffSignupPage: React.FC<StaffRolePageProps> = ({ targetRole, prof
           </div>
           <div className="field">
             <label>Sex<span className="req">*</span></label>
-            <select value={sex} onChange={(e) => setSex(e.target.value as 'Male' | 'Female' | 'Other')}>
+            <select required value={sex} onChange={(e) => setSex(e.target.value as 'Male' | 'Female' | 'Other')}>
               <option value="Male">Male</option>
               <option value="Female">Female</option>
               <option value="Other">Other</option>
@@ -508,11 +515,17 @@ export const StaffSignupPage: React.FC<StaffRolePageProps> = ({ targetRole, prof
           </div>
           <div className="field">
             <label>Phone Number<span className="req">*</span></label>
-            <input type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit mobile number" />
+            <input type="tel" minLength={7} required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit mobile number" />
           </div>
+          {isAdmin && (
+            <div className="field">
+              <label>Email</label>
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="admin@clinic.com" />
+            </div>
+          )}
           <div className="field">
-            <label>Degree<span className="req">*</span></label>
-            <input required value={degree} onChange={(e) => setDegree(e.target.value)} placeholder={isDoctor ? 'M.B.B.S., M.D.' : 'B.Sc / DMLT / B.Pharm'} />
+            <label>Education / Degree<span className="req">*</span></label>
+            <input required value={degree} onChange={(e) => setDegree(e.target.value)} placeholder={isDoctor ? 'M.B.B.S., M.D.' : isAdmin ? 'MBA / B.Sc / Clinic Administrator' : 'B.Sc / DMLT / B.Pharm'} />
           </div>
           <div className="field">
             <label>Upload Degree Certificate (PDF / Image)</label>
@@ -560,10 +573,12 @@ export const StaffSignupPage: React.FC<StaffRolePageProps> = ({ targetRole, prof
             </>
           ) : (
             <>
-              <div className="field">
-                <label>Experience<span className="req">*</span></label>
-                <input required value={expYears} onChange={(e) => setExpYears(e.target.value)} placeholder="e.g. 4 Years" />
-              </div>
+              {!isAdmin && (
+                <div className="field">
+                  <label>Experience<span className="req">*</span></label>
+                  <input required value={expYears} onChange={(e) => setExpYears(e.target.value)} placeholder="e.g. 4 Years" />
+                </div>
+              )}
               <div className="field">
                 <label>Upload Experience Certificate (PDF / Image)</label>
                 <input
@@ -636,15 +651,16 @@ export const StaffSignupPage: React.FC<StaffRolePageProps> = ({ targetRole, prof
 };
 
 export const StaffProfilePage: React.FC<{
-  targetRole: Exclude<Role, 'ADMIN' | 'PATIENT'>;
+  targetRole: Exclude<Role, 'PATIENT'>;
   signupPage: PageId;
 }> = ({ targetRole, signupPage }) => {
-  const { currentRole, staff, upsertStaff, navigate } = useEopd();
+  const { currentRole, loggedInUser, staff, upsertStaff, deleteStaffMember, navigate } = useEopd();
   const meta = ROLE_META[targetRole];
   const members = staff.filter((s) => s.role === targetRole);
   const canModify =
     currentRole === 'ADMIN' ||
     (currentRole === 'DOCTOR' && targetRole === 'DOCTOR' && canEdit(currentRole, 'staff_profiles'));
+  const canDel = canDelete(currentRole, 'staff_profiles');
   const [editing, setEditing] = useState<StaffMember | null>(null);
   const [editUploadErr, setEditUploadErr] = useState('');
   const [previewDoc, setPreviewDoc] = useState<{ title: string; fileName: string; url: string } | null>(null);
@@ -670,7 +686,7 @@ export const StaffProfilePage: React.FC<{
                 <th>Name & Contact</th>
                 <th>Age / Sex</th>
                 <th>Degree & Certificate</th>
-                <th>{targetRole === 'DOCTOR' ? 'Reg No. / Timings / E-Rx' : 'Experience & Certificate'}</th>
+                <th>{targetRole === 'DOCTOR' ? 'Reg No. / Timings / E-Rx' : targetRole === 'ADMIN' ? 'Username' : 'Experience & Certificate'}</th>
                 <th>Status</th>
                 <th>Action</th>
               </tr>
@@ -714,6 +730,10 @@ export const StaffProfilePage: React.FC<{
                         <div>{m.clinicTimings}</div>
                         <div>E-Rx Service: {m.ePrescriptionService ? 'Yes' : 'No'}</div>
                       </div>
+                    ) : targetRole === 'ADMIN' ? (
+                      <div style={{ fontSize: 12.5, fontFamily: 'monospace' }}>
+                        {m.loginUsername || '-'}
+                      </div>
                     ) : (
                       <div style={{ fontSize: 12.5 }}>
                         <div>{m.experienceYears}</div>
@@ -745,13 +765,31 @@ export const StaffProfilePage: React.FC<{
                     </span>
                   </td>
                   <td>
-                    {canModify ? (
-                      <button className="btn btn-sm" onClick={() => { setEditUploadErr(''); setEditing(m); }}>
-                        <Edit3 size={12} /> Edit
-                      </button>
-                    ) : (
-                      <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>—</span>
-                    )}
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      {canModify && (
+                        <button className="btn btn-sm" onClick={() => { setEditUploadErr(''); setEditing(m); }}>
+                          <Edit3 size={12} /> Edit
+                        </button>
+                      )}
+                      {canDel &&
+                        (!m.loginUsername ||
+                          m.loginUsername.toLowerCase() !== loggedInUser?.username?.toLowerCase()) && (
+                          <button
+                            className="btn btn-sm btn-danger"
+                            title="Delete user"
+                            onClick={() => {
+                              if (window.confirm(`Delete ${m.name} (${m.role}) and revoke their login?`)) {
+                                deleteStaffMember(m.id);
+                              }
+                            }}
+                          >
+                            <Trash2 size={12} /> Delete
+                          </button>
+                        )}
+                      {!canModify && !canDel && (
+                        <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>—</span>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -765,16 +803,39 @@ export const StaffProfilePage: React.FC<{
           <strong style={{ display: 'block', marginBottom: 10 }}>Edit {editing.name}</strong>
           <div className="form-grid">
             <div className="field">
-              <label>Name</label>
-              <input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
+              <label>Name<span className="req">*</span></label>
+              <input required value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
             </div>
             <div className="field">
-              <label>Phone Number</label>
-              <input value={editing.phoneNumber} onChange={(e) => setEditing({ ...editing, phoneNumber: e.target.value })} />
+              <label>Age<span className="req">*</span></label>
+              <input
+                type="number"
+                min={18}
+                max={100}
+                required
+                value={editing.age}
+                onChange={(e) => setEditing({ ...editing, age: Number(e.target.value) })}
+              />
             </div>
             <div className="field">
-              <label>Degree</label>
-              <input value={editing.degree} onChange={(e) => setEditing({ ...editing, degree: e.target.value })} />
+              <label>Sex<span className="req">*</span></label>
+              <select
+                required
+                value={editing.sex}
+                onChange={(e) => setEditing({ ...editing, sex: e.target.value as 'Male' | 'Female' | 'Other' })}
+              >
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+            <div className="field">
+              <label>Phone Number<span className="req">*</span></label>
+              <input required value={editing.phoneNumber} onChange={(e) => setEditing({ ...editing, phoneNumber: e.target.value })} />
+            </div>
+            <div className="field">
+              <label>Education / Degree<span className="req">*</span></label>
+              <input required value={editing.degree} onChange={(e) => setEditing({ ...editing, degree: e.target.value })} />
             </div>
             {targetRole === 'DOCTOR' && (
               <div className="field">
@@ -837,7 +898,29 @@ export const StaffProfilePage: React.FC<{
             <button
               className="btn btn-sm btn-primary"
               onClick={() => {
-                upsertStaff(editing);
+                setEditUploadErr('');
+                if (!editing.name.trim() || !editing.degree.trim()) {
+                  setEditUploadErr('Name and Education / Degree are required.');
+                  return;
+                }
+                if (!Number.isFinite(editing.age) || editing.age < 18 || editing.age > 100) {
+                  setEditUploadErr('Age must be between 18 and 100.');
+                  return;
+                }
+                if (!editing.sex) {
+                  setEditUploadErr('Sex is required.');
+                  return;
+                }
+                if (editing.phoneNumber.replace(/[^0-9]/g, '').length < 7) {
+                  setEditUploadErr('Please enter a valid phone number.');
+                  return;
+                }
+                upsertStaff({
+                  ...editing,
+                  name: editing.name.trim(),
+                  degree: editing.degree.trim(),
+                  phoneNumber: editing.phoneNumber.trim(),
+                });
                 setEditing(null);
               }}
             >

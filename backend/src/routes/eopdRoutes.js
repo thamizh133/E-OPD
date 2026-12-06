@@ -92,6 +92,27 @@ router.post('/staff', requireAuth, requirePerm('staff_profiles', 'update'), asyn
   }
 });
 
+router.delete('/staff/:id', requireAuth, requirePerm('staff_profiles', 'delete'), async (req, res) => {
+  try {
+    const [rows] = await pool.query('SELECT data FROM eopd_staff WHERE id = ? LIMIT 1', [req.params.id]);
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'Staff member not found' });
+    }
+    const member = parseJsonCol(rows[0].data);
+    const uname = String(member?.loginUsername || '').trim().toLowerCase();
+    if (uname && uname === String(req.auth?.user?.username || '').toLowerCase()) {
+      return res.status(400).json({ error: 'You cannot delete your own currently logged-in account.' });
+    }
+    await pool.query('DELETE FROM eopd_staff WHERE id = ?', [req.params.id]);
+    if (uname) {
+      await pool.query('DELETE FROM eopd_staff_auth WHERE LOWER(username) = ?', [uname]);
+    }
+    return res.json({ staff: await fetchAll('eopd_staff') });
+  } catch (err) {
+    return res.status(500).json({ error: String(err) });
+  }
+});
+
 // ADMIN creates or updates a staff member AND provisions their login credentials
 router.post('/staff/provision', requireAuth, async (req, res) => {
   if (req.auth?.user?.role !== 'ADMIN') {

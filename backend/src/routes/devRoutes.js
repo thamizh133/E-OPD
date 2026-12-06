@@ -132,27 +132,45 @@ router.put('/clinic', requireDevAuth, async (req, res) => {
 
 router.post('/admins', requireDevAuth, async (req, res) => {
   try {
-    const { username, password, fullName, phoneNumber = '', email = '' } = req.body || {};
+    const { username, password, fullName, age, sex, degree, phoneNumber = '', email = '' } = req.body || {};
     const uname = String(username || '').trim().toLowerCase();
-    if (!uname || !password || String(password).length < 4 || !fullName) {
-      return res.status(400).json({ error: 'Full name, username, and password (min 4 chars) are required' });
+    const parsedAge = Number(age);
+    const normalizedSex = ['Male', 'Female', 'Other'].includes(String(sex)) ? String(sex) : '';
+    const trimmedDegree = String(degree || '').trim();
+    if (
+      !uname ||
+      uname.length < 3 ||
+      !password ||
+      String(password).length < 4 ||
+      !String(fullName || '').trim() ||
+      !Number.isFinite(parsedAge) ||
+      parsedAge < 18 ||
+      parsedAge > 100 ||
+      !normalizedSex ||
+      !trimmedDegree ||
+      String(phoneNumber || '').replace(/[^0-9]/g, '').length < 7
+    ) {
+      return res.status(400).json({
+        error: 'Full name, age (18-100), sex, education/degree, valid phone number, username (min 3 chars), and password (min 4 chars) are required',
+      });
     }
     await provisionStaffAuthUser({
       username: uname,
       password,
-      fullName,
+      fullName: String(fullName).trim(),
       role: 'ADMIN',
     });
     const adminStaff = {
       id: `STF-ADMIN-${uname.toUpperCase()}`,
       role: 'ADMIN',
       name: String(fullName).trim(),
-      age: 35,
-      sex: 'Other',
+      age: parsedAge,
+      sex: normalizedSex,
+      degree: trimmedDegree,
+      degreeCertificateName: '-',
       address: 'Clinic Administration',
-      phoneNumber: String(phoneNumber || ''),
-      email: String(email || ''),
-      qualification: 'Clinic Administrator',
+      phoneNumber: String(phoneNumber || '').trim(),
+      email: String(email || '').trim(),
       verified: true,
       credentialsCreated: true,
       credentialsShared: true,

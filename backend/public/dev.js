@@ -169,10 +169,13 @@ $('adminForm').addEventListener('submit', async (e) => {
       method: 'POST',
       body: JSON.stringify({
         fullName: $('aName').value,
+        age: Number($('aAge').value),
+        sex: $('aSex').value,
+        phoneNumber: $('aPhone').value,
+        degree: $('aDegree').value,
+        email: $('aEmail').value,
         username: $('aUser').value,
         password: $('aPass').value,
-        phoneNumber: $('aPhone').value,
-        email: $('aEmail').value,
       }),
     });
     $('aPass').value = '';

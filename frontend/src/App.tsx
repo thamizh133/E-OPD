@@ -65,6 +65,10 @@ const PageRouter: React.FC = () => {
         return <StaffProfilePage targetRole="LAB_TECH" signupPage="Lab_Technician_Signup_page" />;
       case 'Pharmacist_Profile_Page':
         return <StaffProfilePage targetRole="PHARMACIST" signupPage="Pharmacist_Signup_page" />;
+      case 'Admin_Signup_page':
+        return <StaffSignupPage targetRole="ADMIN" profilePage="Admin_Profile_Page" />;
+      case 'Admin_Profile_Page':
+        return <StaffProfilePage targetRole="ADMIN" signupPage="Admin_Signup_page" />;
       case 'New_Patient_Signup_page':
         return <NewPatientSignupPage />;
       case 'Existing_Patient_Details_page':

@@ -103,6 +103,8 @@ export const eopdDb = {
     dbFetch<{ clinic: ClinicRegistration }>('/clinic', { method: 'PUT', body: JSON.stringify(clinic) }),
   upsertStaff: (member: StaffMember) =>
     dbFetch<{ staff: StaffMember[] }>('/staff', { method: 'POST', body: JSON.stringify(member) }),
+  deleteStaff: (id: string) =>
+    dbFetch<{ staff: StaffMember[] }>(`/staff/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   provisionStaff: (staff: StaffMember, username: string, password: string) =>
     dbFetch<{ staff: StaffMember[] }>('/staff/provision', {
       method: 'POST',

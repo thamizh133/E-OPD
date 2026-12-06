@@ -1,3 +1,4 @@
+import './src/config/loadLocalEnv.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,7 +8,7 @@ import express from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import { fetchAll, initSchema } from './src/config/db.js';
-import { ALLOWED_ORIGIN, PORT } from './src/config/env.js';
+import { ALLOWED_ORIGIN, PORT, SERVE_FRONTEND } from './src/config/env.js';
 import { auditAndLogMiddleware } from './src/middleware/auth.js';
 import authRoutes from './src/routes/authRoutes.js';
 import devRoutes from './src/routes/devRoutes.js';
@@ -49,7 +50,7 @@ app.use('/eopd-api/dev', devRoutes);
 app.use('/eopd-api', authRoutes);
 app.use('/eopd-api', eopdRoutes);
 
-if (fs.existsSync(frontendDistDir)) {
+if (SERVE_FRONTEND && fs.existsSync(frontendDistDir)) {
   app.use(express.static(frontendDistDir));
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/eopd-api') || req.path === '/dev' || req.path.startsWith('/dev-assets')) {

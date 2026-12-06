@@ -3,6 +3,9 @@ import crypto from 'node:crypto';
 export const PORT = Number(process.env.BACKEND_PORT || process.env.PORT || 4000);
 export const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'http://localhost:5173';
 export const COOKIE_SECURE = process.env.COOKIE_SECURE === 'true';
+export const SERVE_FRONTEND =
+  process.env.SERVE_FRONTEND === 'true' ||
+  (process.env.SERVE_FRONTEND !== 'false' && process.env.NODE_ENV === 'production');
 
 const rawJwtSecret = process.env.JWT_SECRET || process.env.PATIENT_JWT_SECRET || '';
 if (process.env.NODE_ENV === 'production' && rawJwtSecret.length < 32) {

@@ -23,6 +23,8 @@ export type PageId =
   | 'Nurse_Profile_Page'
   | 'Lab_Technician_Profile_Page'
   | 'Pharmacist_Profile_Page'
+  | 'Admin_Signup_page'
+  | 'Admin_Profile_Page'
   | 'E_Prescription_Generation'
   | 'E_Prescription_View'
   | 'Billing_Page'
@@ -67,7 +69,7 @@ export interface ClinicRegistration {
 
 export interface StaffMember {
   id: string;
-  role: Exclude<Role, 'ADMIN' | 'PATIENT'>;
+  role: Exclude<Role, 'PATIENT'>;
   name: string;
   dob?: string;
   age: number;
@@ -76,6 +78,7 @@ export interface StaffMember {
   degreeCertificateName: string;
   degreeCertificateUrl?: string;
   phoneNumber: string;
+  email?: string;
   // Doctor-specific attributes
   registrationNumber?: string;
   clinicTimings?: string;

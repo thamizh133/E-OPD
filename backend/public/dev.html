@@ -346,6 +346,18 @@
           <form id="adminForm">
             <div class="form-grid">
               <div><label>Full Name<span class="req">*</span></label><input id="aName" placeholder="Clinic Administrator" required /></div>
+              <div><label>Age<span class="req">*</span></label><input id="aAge" type="number" min="18" max="100" value="30" required /></div>
+              <div>
+                <label>Sex<span class="req">*</span></label>
+                <select id="aSex" required>
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+              <div><label>Phone Number<span class="req">*</span></label><input id="aPhone" type="tel" minlength="7" placeholder="10-digit mobile" required /></div>
+              <div><label>Education / Degree<span class="req">*</span></label><input id="aDegree" placeholder="e.g. MBA / B.Sc / Clinic Administrator" required /></div>
+              <div><label>Email</label><input id="aEmail" type="email" placeholder="admin@clinic.com" /></div>
               <div><label>Username<span class="req">*</span></label><input id="aUser" placeholder="e.g. admin2" minlength="3" required /></div>
               <div>
                 <label>Password<span class="req">*</span></label>
@@ -354,8 +366,6 @@
                   <button class="pw-eye" type="button" data-pw-toggle="aPass" aria-label="Toggle password visibility"></button>
                 </div>
               </div>
-              <div><label>Phone Number</label><input id="aPhone" type="tel" placeholder="10-digit mobile" /></div>
-              <div><label>Email</label><input id="aEmail" type="email" placeholder="admin@clinic.com" /></div>
             </div>
             <div class="actions">
               <button class="btn btn-primary" type="submit">Save Admin</button>
