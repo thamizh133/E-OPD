@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 
-export const PORT = Number(process.env.PORT || 4000);
+export const PORT = Number(process.env.BACKEND_PORT || process.env.PORT || 4000);
 export const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'http://localhost:5173';
 export const OPENEMR_INTERNAL_URL = process.env.OPENEMR_INTERNAL_URL || 'http://memotrack-openemr-1';
 export const OPENEMR_PUBLIC_URL = process.env.OPENEMR_PUBLIC_URL || 'http://localhost:8300';
