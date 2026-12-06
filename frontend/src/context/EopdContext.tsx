@@ -89,7 +89,8 @@ interface EopdContextValue extends PersistedState {
   saveClinic: (clinic: ClinicRegistration) => void;
   approveClinic: () => void;
   upsertStaff: (member: StaffMember) => void;
-  verifyAndCreateCredentials: (staffId: string, username: string) => void;
+  provisionStaff: (member: StaffMember, username: string, password: string) => Promise<void>;
+  verifyAndCreateCredentials: (staffId: string, username: string, password?: string) => void;
   signStaffConsent: (staffId: string) => void;
   registerPatient: (patient: Omit<Patient, 'mrn' | 'createdAt'>) => Patient;
   updatePatient: (patient: Patient) => void;
@@ -328,16 +329,33 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
       .catch((err) => handleDbError('Save staff failed', err));
   };
 
-  const verifyAndCreateCredentials = (staffId: string, username: string) => {
+  const provisionStaff = async (member: StaffMember, username: string, password: string) => {
+    const res = await eopdDb.provisionStaff(member, username, password);
+    setState((prev) => ({ ...prev, staff: res.staff }));
+  };
+
+  const verifyAndCreateCredentials = (staffId: string, username: string, password?: string) => {
     const existing = state.staff.find((s) => s.id === staffId);
     if (!existing) return;
-    upsertStaff({
+    const updated: StaffMember = {
       ...existing,
       verified: true,
       credentialsCreated: true,
       credentialsShared: true,
       loginUsername: username,
-    });
+    };
+    if (password && password.length >= 4) {
+      setState((prev) => ({
+        ...prev,
+        staff: prev.staff.map((s) => (s.id === staffId ? updated : s)),
+      }));
+      void eopdDb
+        .provisionStaff(updated, username, password)
+        .then((res) => setState((prev) => ({ ...prev, staff: res.staff })))
+        .catch((err) => handleDbError('Provision staff login failed', err));
+      return;
+    }
+    upsertStaff(updated);
   };
 
   const signStaffConsent = (staffId: string) => {
@@ -946,6 +964,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
         saveClinic,
         approveClinic,
         upsertStaff,
+        provisionStaff,
         verifyAndCreateCredentials,
         signStaffConsent,
         registerPatient,

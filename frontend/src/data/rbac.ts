@@ -109,6 +109,7 @@ export const PAGE_ROUTES: Record<PageId, string> = {
   Patient_Records_Page: '/patient/records',
   Patient_Reports_Page: '/patient/reports',
   Patient_Bills_Page: '/patient/bills',
+  Activity_Log_Page: '/activity-logs',
 };
 
 export function resolvePageFromPath(pathname: string): PageId {
@@ -120,12 +121,6 @@ export function resolvePageFromPath(pathname: string): PageId {
 export const PUBLIC_PAGES: PageId[] = [
   'Signup_Login',
   'Patient_Login_Page',
-  'Clinic_Registration_Form',
-  'Approval_Pending_Page',
-  'Doctor_Signup_page',
-  'Nurse/Staff_Signup_page',
-  'Lab_Technician_Signup_page',
-  'Pharmacist_Signup_page',
 ];
 
 /**
@@ -134,8 +129,6 @@ export const PUBLIC_PAGES: PageId[] = [
 export const ROLE_ALLOWED_PAGES: Record<Role, PageId[]> = {
   ADMIN: [
     'Admin_Dashboard_Page',
-    'Approval_Pending_Page',
-    'Clinic_Registration_Form',
     'Clinic_Profile_Page',
     'Settings_Page',
     'Doctor_Signup_page',
@@ -146,8 +139,13 @@ export const ROLE_ALLOWED_PAGES: Record<Role, PageId[]> = {
     'Lab_Technician_Profile_Page',
     'Pharmacist_Signup_page',
     'Pharmacist_Profile_Page',
+    'New_Patient_Signup_page',
     'Existing_Patient_Details_page',
+    'E_Prescription_View',
+    'Lab_Report_Entry_Page',
+    'Lab_Report_Print_Page',
     'Inventory_Page',
+    'Activity_Log_Page',
   ],
   DOCTOR: [
     'Patient_Triage_page',

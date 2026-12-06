@@ -186,7 +186,7 @@ export const BillingPage: React.FC = () => {
         {tab === 'E-Prescription' ? (
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
             <div className="field" style={{ minWidth: 280 }}>
-              <label>Select E-Prescription (READ ONLY Source)</label>
+              <label>Select E-Prescription</label>
               <select value={rx?.id || ''} onChange={(e) => setSelectedPrescriptionId(e.target.value)}>
                 {prescriptions.map((p) => {
                   const pt = patients.find((x) => x.mrn === p.patientMrn);

@@ -5,7 +5,6 @@ import {
   Bell,
   Building2,
   CheckCircle2,
-  ClipboardCheck,
   Database,
   FileText,
   FlaskConical,
@@ -25,7 +24,7 @@ import {
   X,
 } from './Icons';
 import { useEopd } from '../context/EopdContext';
-import { PAGE_ROUTES, ROLE_META, isPageAllowedForRole } from '../data/rbac';
+import { ROLE_META, isPageAllowedForRole } from '../data/rbac';
 import { PageId } from '../types/eopd';
 import { SlideDrawer } from './SlideDrawer';
 
@@ -42,25 +41,20 @@ interface NavGroup {
 
 const NAV_GROUPS: NavGroup[] = [
   {
-    title: 'Admin & Clinic',
+    title: 'Clinic',
     items: [
-      { id: 'Admin_Dashboard_Page', label: 'Admin Dashboard', icon: <LayoutDashboard size={15} /> },
-      { id: 'Approval_Pending_Page', label: 'Approval & Consent', icon: <ClipboardCheck size={15} /> },
-      { id: 'Clinic_Registration_Form', label: 'Clinic Registration', icon: <Building2 size={15} /> },
+      { id: 'Admin_Dashboard_Page', label: 'Dashboard', icon: <LayoutDashboard size={15} /> },
       { id: 'Clinic_Profile_Page', label: 'Clinic Profile', icon: <Building2 size={15} /> },
+      { id: 'Activity_Log_Page', label: 'Activity Logs', icon: <Activity size={15} /> },
       { id: 'Settings_Page', label: 'Settings', icon: <Settings size={15} /> },
     ],
   },
   {
-    title: 'Staff Onboarding & Profiles',
+    title: 'Staff Profiles',
     items: [
-      { id: 'Doctor_Signup_page', label: 'Doctor Signup', icon: <UserPlus size={15} /> },
       { id: 'Doctor_Profile_Page', label: 'Doctor Profile', icon: <Stethoscope size={15} /> },
-      { id: 'Nurse/Staff_Signup_page', label: 'Nurse / Staff Signup', icon: <UserPlus size={15} /> },
       { id: 'Nurse_Profile_Page', label: 'Nurse Profile', icon: <UserCheck size={15} /> },
-      { id: 'Lab_Technician_Signup_page', label: 'Lab Tech Signup', icon: <UserPlus size={15} /> },
       { id: 'Lab_Technician_Profile_Page', label: 'Lab Tech Profile', icon: <FlaskConical size={15} /> },
-      { id: 'Pharmacist_Signup_page', label: 'Pharmacist Signup', icon: <UserPlus size={15} /> },
       { id: 'Pharmacist_Profile_Page', label: 'Pharmacist Profile', icon: <Pill size={15} /> },
     ],
   },
@@ -106,17 +100,6 @@ const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
-const PUBLIC_NAV_ITEMS: { id: PageId; label: string }[] = [
-  { id: 'Signup_Login', label: 'Staff Login' },
-  { id: 'Patient_Login_Page', label: 'Patient Login' },
-  { id: 'Clinic_Registration_Form', label: 'Clinic Registration' },
-  { id: 'Approval_Pending_Page', label: 'Approval & Consent' },
-  { id: 'Doctor_Signup_page', label: 'Doctor Signup' },
-  { id: 'Nurse/Staff_Signup_page', label: 'Nurse Signup' },
-  { id: 'Lab_Technician_Signup_page', label: 'Lab Signup' },
-  { id: 'Pharmacist_Signup_page', label: 'Pharmacist Signup' },
-];
-
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const {
     loggedInUser,
@@ -158,21 +141,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <strong style={{ fontSize: 16 }}>E-OPD</strong>
             <span className="badge">{isPatientLogin ? 'Patient Portal' : 'Clinical Portal'}</span>
-            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{PAGE_ROUTES[currentPage]}</span>
           </div>
-          {!isPatientLogin && (
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              {PUBLIC_NAV_ITEMS.map((item) => (
-                <button
-                  key={item.id}
-                  onClick={() => navigate(item.id)}
-                  className={`btn btn-sm ${currentPage === item.id ? 'btn-primary' : ''}`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          )}
         </header>
         <div className="page-scroll">
           <main className="page-content" style={{ maxWidth: 960 }}>
@@ -201,7 +170,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               <span style={{ fontWeight: 800, fontSize: 15, letterSpacing: '-0.01em' }}>E-OPD</span>
             </div>
             <div style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
-              <Database size={11} /> Clinical Database
+              <Database size={11} /> OPD Management
             </div>
           </div>
           {mobileMenuOpen && (
@@ -251,19 +220,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <span style={{ fontWeight: 700, fontSize: 14 }}>{clinic.establishmentName}</span>
-                {currentRole === 'ADMIN' ? (
-                  <button
-                    type="button"
-                    className="badge"
-                    onClick={() => navigate('Approval_Pending_Page')}
-                    style={{ cursor: 'pointer' }}
-                    title="Clinic approval status — click to open Approval & Consent"
-                  >
-                    Clinic: {clinic.approvalStatus}
-                  </button>
-                ) : (
-                  <span className="badge">Clinic: {clinic.approvalStatus}</span>
-                )}
+                <span className="badge">Clinic: {clinic.approvalStatus}</span>
               </div>
               <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
                 {currentPage.replace(/_/g, ' ')}

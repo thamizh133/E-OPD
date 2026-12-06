@@ -33,7 +33,8 @@ export type PageId =
   | 'Patient_Portal_Page'
   | 'Patient_Records_Page'
   | 'Patient_Reports_Page'
-  | 'Patient_Bills_Page';
+  | 'Patient_Bills_Page'
+  | 'Activity_Log_Page';
 
 export interface ClinicRegistration {
   id: string;
@@ -59,6 +60,7 @@ export interface ClinicRegistration {
   bedCount: number;
   address: string;
   contactNumber: string;
+  inventoryCategories?: Record<string, string[]>;
   approvalStatus: 'Pending' | 'Approved';
   submittedAt: string;
 }
@@ -72,6 +74,7 @@ export interface StaffMember {
   sex: 'Male' | 'Female' | 'Other';
   degree: string;
   degreeCertificateName: string;
+  degreeCertificateUrl?: string;
   phoneNumber: string;
   // Doctor-specific attributes
   registrationNumber?: string;
@@ -80,6 +83,7 @@ export interface StaffMember {
   // Nurse / Lab Tech / Pharmacist-specific attributes
   experienceYears?: string;
   experienceCertificateName?: string;
+  experienceCertificateUrl?: string;
   // Admin verification & consent workflow
   verified: boolean;
   credentialsCreated: boolean;
@@ -140,12 +144,7 @@ export interface VisitEntry {
   createdAt: string;
 }
 
-export type InventoryCategory =
-  | 'Drugs'
-  | 'Surgicals'
-  | 'Lab Items'
-  | 'Equipment & Stationaries'
-  | 'Pads & Cards';
+export type InventoryCategory = string;
 
 export interface InventoryItem {
   id: string;
@@ -295,4 +294,15 @@ export interface AlertDialogue {
   pageLink?: PageId;
   timestamp: string;
   acknowledged: boolean;
+}
+
+export interface AuditLogEntry {
+  id: number;
+  actor_username: string;
+  actor_role: string;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  ip_address: string;
+  created_at: string;
 }

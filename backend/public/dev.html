@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>E-OPD · Management Console</title>
+    <style>
+      :root {
+        --bg: #f8fafc;
+        --surface: rgba(255, 255, 255, 0.85);
+        --surface-solid: #ffffff;
+        --border: #e2e8f0;
+        --text: #1e293b;
+        --muted: #64748b;
+        --indigo: #4f46e5;
+        --violet: #7c3aed;
+        --emerald: #059669;
+        --rose: #dc2626;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background:
+          radial-gradient(circle at 12% 10%, rgba(99, 102, 241, 0.14), transparent 36%),
+          radial-gradient(circle at 88% 85%, rgba(139, 92, 246, 0.14), transparent 38%),
+          var(--bg);
+        color: var(--text);
+        line-height: 1.5;
+      }
+      .hidden { display: none !important; }
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        background: rgba(255, 255, 255, 0.85);
+        backdrop-filter: blur(14px);
+        border-bottom: 1px solid var(--border);
+        padding: 12px 24px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      .brand { display: flex; align-items: center; gap: 10px; }
+      .brand-mark {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, var(--indigo), var(--violet));
+        color: #fff;
+        font-weight: 800;
+        font-size: 14px;
+        display: grid;
+        place-items: center;
+        box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25);
+      }
+      .brand-title { font-size: 16px; font-weight: 800; letter-spacing: -0.02em; }
+      .brand-sub { font-size: 11.5px; color: var(--muted); font-weight: 500; }
+      .nav-tabs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+      .nav-tab {
+        border: 1px solid transparent;
+        background: transparent;
+        color: var(--muted);
+        padding: 7px 13px;
+        border-radius: 10px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.15s ease;
+      }
+      .nav-tab:hover { background: #f1f5f9; color: var(--text); }
+      .nav-tab.active { background: #eef2ff; color: var(--indigo); border-color: #c7d2fe; }
+      .container { max-width: 1040px; margin: 32px auto; padding: 0 20px; }
+      .page-head { margin-bottom: 24px; }
+      .page-head h1 { margin: 0; font-size: 28px; font-weight: 900; letter-spacing: -0.03em; }
+      .page-head p { margin: 6px 0 0; color: var(--muted); font-size: 14.5px; font-weight: 500; }
+      .card {
+        background: var(--surface);
+        backdrop-filter: blur(18px);
+        border: 1px solid rgba(255, 255, 255, 0.9);
+        box-shadow: 0 8px 30px rgba(15, 23, 42, 0.05);
+        border-radius: 20px;
+        padding: 24px;
+      }
+      .dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+      .dash-tile {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        text-align: left;
+        width: 100%;
+        cursor: pointer;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+      }
+      .dash-tile:hover { transform: translateY(-2px); box-shadow: 0 14px 30px rgba(15, 23, 42, 0.08); }
+      .tile-icon {
+        width: 48px;
+        height: 48px;
+        border-radius: 14px;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        font-weight: 800;
+        font-size: 18px;
+      }
+      .tile-indigo { background: #eef2ff; color: var(--indigo); }
+      .tile-violet { background: #f5f3ff; color: var(--violet); }
+      .tile-emerald { background: #ecfdf5; color: var(--emerald); }
+      .tile-title { font-size: 17px; font-weight: 700; color: var(--text); }
+      .tile-desc { font-size: 13px; color: var(--muted); margin-top: 2px; }
+      .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+      label { display: block; font-size: 12.5px; font-weight: 600; color: #334155; margin-bottom: 5px; }
+      input, select {
+        width: 100%;
+        padding: 10px 12px;
+        background: rgba(255, 255, 255, 0.75);
+        border: 1px solid var(--border);
+        border-radius: 11px;
+        font-size: 13.5px;
+        color: var(--text);
+        transition: border-color 0.15s, box-shadow 0.15s;
+      }
+      input:focus, select:focus {
+        outline: none;
+        border-color: var(--indigo);
+        box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);
+      }
+      .btn {
+        border: 0;
+        border-radius: 11px;
+        padding: 10px 18px;
+        font-size: 13.5px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.15s ease;
+      }
+      .btn-primary {
+        background: linear-gradient(135deg, var(--indigo), var(--violet));
+        color: #fff;
+        box-shadow: 0 4px 14px rgba(79, 70, 229, 0.25);
+      }
+      .btn-primary:hover { filter: brightness(1.05); transform: translateY(-1px); }
+      .btn-ghost { background: #fff; color: var(--text); border: 1px solid var(--border); padding: 7px 13px; font-size: 12.5px; }
+      .btn-ghost:hover { background: #f8fafc; }
+      .actions { display: flex; align-items: center; gap: 12px; margin-top: 18px; flex-wrap: wrap; }
+      .msg { font-size: 13px; font-weight: 600; }
+      .ok { color: var(--emerald); }
+      .err { color: var(--rose); }
+      .table-wrap { overflow-x: auto; margin-top: 14px; }
+      table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+      th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid #f1f5f9; }
+      th { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); background: #f8fafc; }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 700;
+      }
+      .pill-admin { background: #eef2ff; color: var(--indigo); }
+      .pill-active { background: #ecfdf5; color: var(--emerald); }
+      .pill-muted { background: #f1f5f9; color: var(--muted); }
+      .req { color: #dc2626; margin-left: 2px; font-weight: 700; }
+      .req-note { font-size: 12px; color: var(--muted); margin-top: 10px; }
+      .pw-wrap { position: relative; display: flex; align-items: center; }
+      .pw-wrap input { padding-right: 38px; }
+      .pw-eye {
+        position: absolute;
+        right: 8px;
+        background: transparent;
+        border: 0;
+        padding: 4px;
+        color: var(--muted);
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+      }
+      .login-shell {
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 20px;
+      }
+      .login-card { width: 100%; max-width: 410px; padding: 34px; }
+      .login-head { text-align: center; margin-bottom: 24px; }
+      .login-logo {
+        font-size: 26px;
+        font-weight: 900;
+        letter-spacing: -0.03em;
+        background: linear-gradient(135deg, var(--indigo), var(--violet));
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+      }
+      .mobile-users { display: none; gap: 12px; margin-top: 14px; }
+      .mobile-user-card {
+        background: rgba(255, 255, 255, 0.85);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 14px;
+        display: grid;
+        gap: 6px;
+      }
+      @media (max-width: 767px) {
+        .topbar { padding: 10px 14px; }
+        .nav-tabs { width: 100%; justify-content: space-between; }
+        .nav-tab { padding: 6px 10px; font-size: 12.5px; }
+        .container { margin: 18px auto; padding: 0 12px; }
+        .page-head h1 { font-size: 22px; }
+        .card { padding: 16px; border-radius: 16px; }
+        .login-card { padding: 24px 18px; }
+        .desktop-table { display: none; }
+        .mobile-users { display: grid; }
+      }
+      @media (max-width: 480px) {
+        .form-grid, .dash-grid { grid-template-columns: 1fr; }
+        .actions .btn { width: 100%; }
+      }
+    </style>
+  </head>
+  <body>
+    <header id="topbar" class="topbar hidden">
+      <div class="brand">
+        <div class="brand-mark">E</div>
+        <div>
+          <div class="brand-title">E-OPD Management</div>
+          <div class="brand-sub">Clinic &amp; Admin Provisioning</div>
+        </div>
+      </div>
+      <nav class="nav-tabs">
+        <button class="nav-tab active" data-tab="overview" type="button">Dashboard</button>
+        <button class="nav-tab" data-tab="clinic" type="button">Clinics</button>
+        <button class="nav-tab" data-tab="admins" type="button">Admin Users</button>
+        <button id="logoutBtn" class="btn btn-ghost" type="button">Logout</button>
+      </nav>
+    </header>
+
+    <section id="loginView" class="login-shell">
+      <div class="card login-card">
+        <div class="login-head">
+          <div class="login-logo">E-OPD Console</div>
+          <p style="margin: 6px 0 0; font-size: 13.5px; color: var(--muted); font-weight: 500;">Sign in to Management Dashboard</p>
+        </div>
+        <form id="loginForm">
+          <div style="margin-bottom: 14px;">
+            <label for="devUser">Username<span class="req">*</span></label>
+            <input id="devUser" value="devadmin" required />
+          </div>
+          <div style="margin-bottom: 18px;">
+            <label for="devPass">Password<span class="req">*</span></label>
+            <div class="pw-wrap">
+              <input id="devPass" type="password" minlength="4" required />
+              <button class="pw-eye" type="button" data-pw-toggle="devPass" aria-label="Toggle password visibility"></button>
+            </div>
+          </div>
+          <button class="btn btn-primary" style="width: 100%;" type="submit">Sign In</button>
+          <div id="loginMsg" class="msg" style="margin-top: 12px; text-align: center;"></div>
+          <div class="req-note" style="text-align: center;">Fields marked with <span class="req">*</span> are required.</div>
+        </form>
+      </div>
+    </section>
+
+    <main id="portalView" class="container hidden">
+      <div id="tab-overview">
+        <div class="page-head">
+          <h1>Admin Dashboard</h1>
+          <p>Manage clinic registration and administrator accounts.</p>
+        </div>
+        <div class="dash-grid">
+          <button class="card dash-tile" data-goto="clinic" type="button">
+            <div class="tile-icon tile-violet">C</div>
+            <div>
+              <div class="tile-title">Clinic Setup</div>
+              <div id="tileClinicSub" class="tile-desc">Configure clinic details &amp; approval status</div>
+            </div>
+          </button>
+          <button class="card dash-tile" data-goto="admins" type="button">
+            <div class="tile-icon tile-indigo">A</div>
+            <div>
+              <div class="tile-title">Admin Users</div>
+              <div id="tileAdminSub" class="tile-desc">Create and manage clinic administrators</div>
+            </div>
+          </button>
+          <div class="card dash-tile" style="cursor: default;">
+            <div class="tile-icon tile-emerald">S</div>
+            <div>
+              <div class="tile-title">System Status</div>
+              <div id="tileStatusSub" class="tile-desc">Active</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-clinic" class="hidden">
+        <div class="page-head">
+          <h1>Clinic Registration</h1>
+          <p>Update establishment details, facilities, and approval status.</p>
+        </div>
+        <section class="card">
+          <form id="clinicForm">
+            <div class="form-grid">
+              <div><label>Owner / Applicant Name<span class="req">*</span></label><input id="cOwner" required /></div>
+              <div><label>Establishment Name<span class="req">*</span></label><input id="cName" required /></div>
+              <div><label>Registration Number<span class="req">*</span></label><input id="cReg" required /></div>
+              <div><label>Contact Number<span class="req">*</span></label><input id="cPhone" type="tel" minlength="7" required /></div>
+              <div><label>Address</label><input id="cAddr" /></div>
+              <div><label>Pharmacy DIN</label><input id="cDin" /></div>
+              <div><label>GSTIN</label><input id="cGstin" /></div>
+              <div><label>Bed Count</label><input id="cBeds" type="number" min="0" value="0" /></div>
+              <div>
+                <label>Approval Status</label>
+                <select id="cStatus">
+                  <option value="Approved">Approved</option>
+                  <option value="Pending">Pending</option>
+                </select>
+              </div>
+              <div>
+                <label>Pharmacy Facility</label>
+                <select id="cPharm"><option value="true">Yes</option><option value="false">No</option></select>
+              </div>
+              <div>
+                <label>Lab Facility</label>
+                <select id="cLab"><option value="true">Yes</option><option value="false">No</option></select>
+              </div>
+              <div><label>Bio-Waste Facilitator</label><input id="cWaste" /></div>
+            </div>
+            <div class="actions">
+              <button class="btn btn-primary" type="submit">Save Clinic</button>
+              <span id="clinicMsg" class="msg"></span>
+            </div>
+            <div class="req-note">Fields marked with <span class="req">*</span> are required.</div>
+          </form>
+        </section>
+      </div>
+
+      <div id="tab-admins" class="hidden" style="display: grid; gap: 20px;">
+        <div class="page-head" style="margin-bottom: 4px;">
+          <h1>Admin Users</h1>
+          <p>Provision clinic administrator accounts for frontend sign-in.</p>
+        </div>
+        <section class="card">
+          <h2 style="margin: 0 0 14px; font-size: 16px;">Add Admin User</h2>
+          <form id="adminForm">
+            <div class="form-grid">
+              <div><label>Full Name<span class="req">*</span></label><input id="aName" placeholder="Clinic Administrator" required /></div>
+              <div><label>Username<span class="req">*</span></label><input id="aUser" placeholder="e.g. admin2" minlength="3" required /></div>
+              <div>
+                <label>Password<span class="req">*</span></label>
+                <div class="pw-wrap">
+                  <input id="aPass" type="password" minlength="4" required />
+                  <button class="pw-eye" type="button" data-pw-toggle="aPass" aria-label="Toggle password visibility"></button>
+                </div>
+              </div>
+              <div><label>Phone Number</label><input id="aPhone" type="tel" placeholder="10-digit mobile" /></div>
+              <div><label>Email</label><input id="aEmail" type="email" placeholder="admin@clinic.com" /></div>
+            </div>
+            <div class="actions">
+              <button class="btn btn-primary" type="submit">Save Admin</button>
+              <span id="adminMsg" class="msg"></span>
+            </div>
+            <div class="req-note">Fields marked with <span class="req">*</span> are required.</div>
+          </form>
+        </section>
+
+        <section class="card">
+          <h2 style="margin: 0 0 6px; font-size: 16px;">Admin Directory</h2>
+          <div class="table-wrap desktop-table">
+            <table>
+              <thead>
+                <tr><th>Username</th><th>Name</th><th>Phone</th><th>Role</th><th>Status</th></tr>
+              </thead>
+              <tbody id="usersBody"></tbody>
+            </table>
+          </div>
+          <div id="mobileUsers" class="mobile-users"></div>
+        </section>
+      </div>
+    </main>
+
+    <script src="/dev-assets/dev.js"></script>
+  </body>
+</html>

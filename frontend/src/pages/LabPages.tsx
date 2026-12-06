@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Edit3, FlaskConical, Plus, Printer, Trash2 } from '../components/Icons';
+import { Edit3, Eye, FlaskConical, Plus, Printer, Trash2 } from '../components/Icons';
 import { useEopd } from '../context/EopdContext';
 import { canCreate, canDelete } from '../data/rbac';
 import { Barcode } from '../components/Barcode';
@@ -117,24 +117,28 @@ export const LabReportEntryPage: React.FC = () => {
                             Collect Sample
                           </button>
                         )}
-                        <button
-                          className="btn btn-sm btn-primary"
-                          onClick={() => {
-                            setSelectedLabReportId(rep.id);
-                            navigate('Lab_Report_Create_Page');
-                          }}
-                        >
-                          Enter Results →
-                        </button>
-                        <button
-                          className="btn btn-sm"
-                          onClick={() => {
-                            setSelectedLabReportId(rep.id);
-                            navigate('Lab_Report_Print_Page');
-                          }}
-                        >
-                          Print
-                        </button>
+                        {canModifyReport && (rep.status === 'Requested' || rep.status === 'Sample_Collected') && (
+                          <button
+                            className="btn btn-sm btn-primary"
+                            onClick={() => {
+                              setSelectedLabReportId(rep.id);
+                              navigate('Lab_Report_Create_Page');
+                            }}
+                          >
+                            Enter Results →
+                          </button>
+                        )}
+                        {(rep.status === 'Reported' || rep.status === 'Printed') && (
+                          <button
+                            className="btn btn-sm"
+                            onClick={() => {
+                              setSelectedLabReportId(rep.id);
+                              navigate('Lab_Report_Print_Page');
+                            }}
+                          >
+                            Print
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -154,7 +158,7 @@ export const LabReportEntryPage: React.FC = () => {
         {canCrudCatalog && (
           <form onSubmit={handleSaveTest} className="form-grid" style={{ marginBottom: 14, alignItems: 'end' }}>
             <div className="field">
-              <label>Test Name</label>
+              <label>Test Name<span className="req">*</span></label>
               <input required value={newTestName} onChange={(e) => setNewTestName(e.target.value)} placeholder="e.g. Thyroid Profile" />
             </div>
             <div className="field">
@@ -195,6 +199,7 @@ export const LabReportEntryPage: React.FC = () => {
                 </button>
               )}
             </div>
+            <div className="req-note" style={{ gridColumn: '1 / -1' }}>Fields marked with <span className="req">*</span> are required.</div>
           </form>
         )}
 
@@ -337,7 +342,7 @@ export const LabReportCreatePage: React.FC = () => {
             <thead>
               <tr>
                 <th>Investigation</th>
-                <th>Result</th>
+                <th>Result<span className="req">*</span></th>
                 <th>Flag</th>
                 <th>Reference Value</th>
                 <th>Unit</th>
@@ -405,67 +410,134 @@ export const LabReportCreatePage: React.FC = () => {
             Preview Print
           </button>
         </div>
+        <div className="req-note">Fields marked with <span className="req">*</span> are required.</div>
       </form>
     </div>
   );
 };
 
 export const LabReportPrintPage: React.FC = () => {
-  const { labReports, patients, selectedLabReportId, setSelectedLabReportId, saveLabReport, navigate } = useEopd();
-  const report = labReports.find((r) => r.id === selectedLabReportId) || labReports[0];
+  const { currentRole, labReports, patients, globalSearch, selectedLabReportId, setSelectedLabReportId, saveLabReport, navigate } = useEopd();
+  const [previewId, setPreviewId] = useState<string | null>(selectedLabReportId || null);
 
-  if (!report) {
-    return (
-      <div className="card">
-        <p>No lab reports available.</p>
-        <button className="btn btn-primary" onClick={() => navigate('Lab_Report_Entry_Page')}>
-          Back to Lab Queue
-        </button>
-      </div>
-    );
-  }
+  const q = globalSearch.trim().toLowerCase();
+  const filtered = labReports.filter((r) => {
+    if (!q) return true;
+    const p = patients.find((x) => x.mrn === r.patientMrn);
+    return `${r.id} ${r.patientMrn} ${p?.name || ''} ${r.testName} ${r.referredByDoctor}`.toLowerCase().includes(q);
+  });
 
-  const pt = patients.find((p) => p.mrn === report.patientMrn);
+  const report = previewId ? labReports.find((r) => r.id === previewId) || null : null;
+  const pt = report ? patients.find((p) => p.mrn === report.patientMrn) : undefined;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <div className="card no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-        <select
-          value={report.id}
-          onChange={(e) => setSelectedLabReportId(e.target.value)}
-          style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid var(--border-strong)' }}
-        >
-          {labReports.map((r) => {
-            const p = patients.find((x) => x.mrn === r.patientMrn);
-            return (
-              <option key={r.id} value={r.id}>
-                {r.id} — {p?.name} ({r.testName})
-              </option>
-            );
-          })}
-        </select>
+      <div className="card no-print">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+          <h2 style={{ margin: 0, fontSize: 18 }}>Lab Reports</h2>
+          {canCreate(currentRole, 'lab_report') && (
+            <button className="btn btn-sm btn-primary" onClick={() => navigate('Lab_Report_Entry_Page')}>
+              Lab Requests Queue
+            </button>
+          )}
+        </div>
 
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button
-            className="btn btn-sm btn-primary"
-            onClick={() => {
-              saveLabReport({ ...report, printedTime: new Date().toISOString(), status: 'Printed' });
-              setTimeout(() => window.print(), 50);
-            }}
-          >
-            <Printer size={14} /> Print Lab Report
-          </button>
-          <button className="btn btn-sm flow-badge-DOCTOR" onClick={() => navigate('E_Prescription_Generation')}>
-            Return to Doctor Review
-          </button>
-          <button className="btn btn-sm flow-badge-PHARMACIST" onClick={() => navigate('Billing_Page')}>
-            Proceed to Pharmacy / Billing →
-          </button>
+        <div style={{ overflowX: 'auto' }}>
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Report ID</th>
+                <th>Patient &amp; MRN</th>
+                <th>Test Name</th>
+                <th>Referred By</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((r) => {
+                const p = patients.find((x) => x.mrn === r.patientMrn);
+                const isSelected = report?.id === r.id;
+                return (
+                  <tr key={r.id} style={{ background: isSelected ? 'var(--bg-muted)' : undefined }}>
+                    <td style={{ fontFamily: 'monospace', fontWeight: 700 }}>{r.id}</td>
+                    <td>
+                      <div style={{ fontWeight: 700 }}>{p?.name || r.patientMrn}</div>
+                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{r.patientMrn}</div>
+                    </td>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{r.testName}</div>
+                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{r.testMode}</div>
+                    </td>
+                    <td>{r.referredByDoctor}</td>
+                    <td>
+                      <span className={`badge ${r.status === 'Printed' || r.status === 'Reported' ? 'flow-badge-DOCTOR' : 'flow-badge-LAB_TECH'}`}>
+                        {r.status}
+                      </span>
+                    </td>
+                    <td>
+                      {r.status === 'Reported' || r.status === 'Printed' ? (
+                        <button
+                          className="btn btn-sm"
+                          onClick={() => {
+                            setSelectedLabReportId(r.id);
+                            setPreviewId(r.id);
+                          }}
+                        >
+                          <Eye size={12} /> View / Print
+                        </button>
+                      ) : (
+                        <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Pending</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                    No lab reports found.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
 
-      {/* Printable Pathology Report matching sample 313qH6Ex5Hxromn8UAew-32 */}
-      <div className="print-sheet">
+      {report && (
+        <>
+          <div className="card no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+            <strong style={{ fontSize: 14 }}>Preview: {report.id} — {report.testName}</strong>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                className="btn btn-sm btn-primary"
+                onClick={() => {
+                  if (canCreate(currentRole, 'lab_report')) {
+                    saveLabReport({ ...report, printedTime: new Date().toISOString(), status: 'Printed' });
+                  }
+                  setTimeout(() => window.print(), 50);
+                }}
+              >
+                <Printer size={14} /> Print Lab Report
+              </button>
+              {canCreate(currentRole, 'e_prescription') && (
+                <button className="btn btn-sm flow-badge-DOCTOR" onClick={() => navigate('E_Prescription_Generation')}>
+                  Return to Doctor Review
+                </button>
+              )}
+              {canCreate(currentRole, 'billing') && (
+                <button className="btn btn-sm flow-badge-PHARMACIST" onClick={() => navigate('Billing_Page')}>
+                  Proceed to Pharmacy / Billing →
+                </button>
+              )}
+              <button className="btn btn-sm" onClick={() => setPreviewId(null)}>
+                Close
+              </button>
+            </div>
+          </div>
+
+          <div className="print-sheet">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '4px solid #0369a1', paddingBottom: 12, marginBottom: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             {report.labLogoDataUrl && (
@@ -561,6 +633,8 @@ export const LabReportPrintPage: React.FC = () => {
           </div>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };

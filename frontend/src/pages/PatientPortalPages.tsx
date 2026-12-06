@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { eopdDb } from '../api/eopdDbClient';
+import { PasswordInput } from '../components/PasswordInput';
 import { Eye, FileText, FlaskConical, HeartPulse, KeyRound, LogIn, Printer, Receipt, Users } from '../components/Icons';
 import { useEopd } from '../context/EopdContext';
 import { computeBmi } from '../utils/clinical';
@@ -27,6 +28,10 @@ export const PatientLoginPage: React.FC = () => {
       setErrMsg('Please enter your Phone Number (User ID) and Password.');
       return;
     }
+    if (userId.replace(/[^0-9]/g, '').length < 7) {
+      setErrMsg('Please enter a valid Phone Number.');
+      return;
+    }
     setSubmitting(true);
     try {
       await loginPatientWithJwt(userId.trim(), password);
@@ -41,6 +46,14 @@ export const PatientLoginPage: React.FC = () => {
     e.preventDefault();
     setErrMsg('');
     setResetSuccess('');
+    if (resetPhone.replace(/[^0-9]/g, '').length < 7) {
+      setErrMsg('Please enter a valid registered phone number.');
+      return;
+    }
+    if (!resetDob.trim() || newPassword.length < 4) {
+      setErrMsg('Date of Birth and a new password (min 4 characters) are required.');
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await eopdDb.patientAuth.resetPassword(resetPhone.trim(), resetDob.trim(), newPassword);
@@ -80,18 +93,19 @@ export const PatientLoginPage: React.FC = () => {
           <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>
             {mode === 'login' ? 'Patient Portal Sign In' : 'Reset Patient Password'}
           </h2>
-          <p style={{ margin: '6px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
-            {mode === 'login'
-              ? 'Default User ID is your Phone Number and Password is your Date of Birth (DDMMYYYY, e.g. 12122004).'
-              : 'Verify your Phone Number and Date of Birth to set a new password.'}
-          </p>
+          {mode === 'reset' && (
+            <p style={{ margin: '6px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
+              Verify your Phone Number and Date of Birth to set a new password.
+            </p>
+          )}
         </div>
 
         {mode === 'login' ? (
           <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div className="field">
-              <label>User ID (Phone Number)</label>
+              <label>User ID (Phone Number)<span className="req">*</span></label>
               <input
+                type="tel"
                 required
                 value={userId}
                 onChange={(e) => setUserId(e.target.value)}
@@ -99,13 +113,13 @@ export const PatientLoginPage: React.FC = () => {
               />
             </div>
             <div className="field">
-              <label>Password (DOB: DDMMYYYY by default)</label>
-              <input
-                type="password"
+              <label>Password<span className="req">*</span></label>
+              <PasswordInput
                 required
+                minLength={4}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="e.g. 12122004 or your custom password"
+                placeholder="DDMMYYYY or your custom password"
               />
             </div>
 
@@ -140,12 +154,17 @@ export const PatientLoginPage: React.FC = () => {
                 Staff Login →
               </button>
             </div>
+            <div className="req-note">Fields marked with <span className="req">*</span> are required.</div>
+            <div className="note-box">
+              <strong>Note:</strong> Default User ID is your Phone Number and Password is your Date of Birth (DDMMYYYY, e.g. 12122004).
+            </div>
           </form>
         ) : (
           <form onSubmit={handleReset} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div className="field">
-              <label>Phone Number</label>
+              <label>Phone Number<span className="req">*</span></label>
               <input
+                type="tel"
                 required
                 value={resetPhone}
                 onChange={(e) => setResetPhone(e.target.value)}
@@ -153,7 +172,7 @@ export const PatientLoginPage: React.FC = () => {
               />
             </div>
             <div className="field">
-              <label>Date of Birth (DOB)</label>
+              <label>Date of Birth (DOB)<span className="req">*</span></label>
               <input
                 type="date"
                 required
@@ -162,9 +181,8 @@ export const PatientLoginPage: React.FC = () => {
               />
             </div>
             <div className="field">
-              <label>New Password (min 4 characters)</label>
-              <input
-                type="password"
+              <label>New Password (min 4 characters)<span className="req">*</span></label>
+              <PasswordInput
                 required
                 minLength={4}
                 value={newPassword}
@@ -203,6 +221,7 @@ export const PatientLoginPage: React.FC = () => {
             >
               ← Back to Patient Sign In
             </button>
+            <div className="req-note">Fields marked with <span className="req">*</span> are required.</div>
           </form>
         )}
       </div>
@@ -426,15 +445,19 @@ export const PatientReportsPage: React.FC = () => {
                 <td>{l.referredByDoctor}</td>
                 <td><span className="badge flow-badge-LAB_TECH">{l.status.replace(/_/g, ' ')}</span></td>
                 <td>
-                  <button
-                    className="btn btn-sm btn-primary"
-                    onClick={() => {
-                      setSelectedLabReportId(l.id);
-                      navigate('Lab_Report_Print_Page');
-                    }}
-                  >
-                    <Printer size={13} /> View / Print
-                  </button>
+                  {l.status === 'Reported' || l.status === 'Printed' ? (
+                    <button
+                      className="btn btn-sm btn-primary"
+                      onClick={() => {
+                        setSelectedLabReportId(l.id);
+                        navigate('Lab_Report_Print_Page');
+                      }}
+                    >
+                      <Printer size={13} /> View / Print
+                    </button>
+                  ) : (
+                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Pending</span>
+                  )}
                 </td>
               </tr>
             ))}

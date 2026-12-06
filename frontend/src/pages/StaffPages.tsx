@@ -1,7 +1,66 @@
 import React, { useState } from 'react';
+import { eopdDb } from '../api/eopdDbClient';
 import { AlertTriangle, CheckCircle2, Edit3, Eye, Plus } from '../components/Icons';
+import { PasswordInput } from '../components/PasswordInput';
+
+const MAX_CERT_BYTES = 4.5 * 1024 * 1024;
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => reject(new Error('Failed to read file'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function compressImageToLimit(file: File): Promise<string> {
+  const rawUrl = await readFileAsDataUrl(file);
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('Invalid image file'));
+    el.src = rawUrl;
+  });
+
+  const maxDim = 1600;
+  let { width, height } = img;
+  if (width > maxDim || height > maxDim) {
+    const scale = maxDim / Math.max(width, height);
+    width = Math.round(width * scale);
+    height = Math.round(height * scale);
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return rawUrl;
+  ctx.drawImage(img, 0, 0, width, height);
+
+  for (const quality of [0.85, 0.72, 0.58, 0.45]) {
+    const compressed = canvas.toDataURL('image/jpeg', quality);
+    const approxBytes = Math.ceil((compressed.length * 3) / 4);
+    if (approxBytes <= MAX_CERT_BYTES) return compressed;
+  }
+  return canvas.toDataURL('image/jpeg', 0.4);
+}
+
+async function readAndUploadCertificate(file: File): Promise<{ fileName: string; url: string }> {
+  let dataUrl: string;
+  if (file.type.startsWith('image/')) {
+    dataUrl = file.size > 1.5 * 1024 * 1024 ? await compressImageToLimit(file) : await readFileAsDataUrl(file);
+  } else {
+    if (file.size > 5 * 1024 * 1024) {
+      throw new Error(`PDF is ${(file.size / (1024 * 1024)).toFixed(1)} MB (max 5 MB). Please compress the PDF or upload an image.`);
+    }
+    dataUrl = await readFileAsDataUrl(file);
+  }
+  const res = await eopdDb.uploadCertificate(file.name, dataUrl);
+  return { fileName: res.fileName, url: res.url };
+}
 import { useEopd } from '../context/EopdContext';
-import { ROLE_META, canEdit } from '../data/rbac';
+import { ROLE_META, canEdit, isPageAllowedForRole } from '../data/rbac';
 import { SlideDrawer } from '../components/SlideDrawer';
 import { PageId, Role, StaffMember, VisitEntry } from '../types/eopd';
 
@@ -19,6 +78,7 @@ const STAGE_BADGE_MAP: Record<VisitEntry['stage'], { label: string; className: s
 
 export const AdminDashboardPage: React.FC = () => {
   const {
+    currentRole,
     patients,
     visits,
     staff,
@@ -37,7 +97,6 @@ export const AdminDashboardPage: React.FC = () => {
   const [drawerVisit, setDrawerVisit] = useState<VisitEntry | null>(null);
 
   const lowStockCount = inventory.filter((i) => i.stockQuantity <= i.reorderLevel).length;
-  const pendingStaffCount = staff.filter((s) => !s.verified || !s.consentSigned).length;
 
   const filteredVisits = visits.filter((v) => {
     const pt = patients.find((p) => p.mrn === v.patientMrn);
@@ -56,7 +115,7 @@ export const AdminDashboardPage: React.FC = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Step-by-Step Patient Story Flow Bar (Page 3) */}
+      {/* Step-by-Step Patient Story Flow Bar (Page 3)
       <div className="card">
         <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 10 }}>
           Patient Story Flow (Click any step)
@@ -90,7 +149,7 @@ export const AdminDashboardPage: React.FC = () => {
             7. Pharmacy & Billing
           </button>
         </div>
-      </div>
+      </div> */}
 
       {/* KPI Row */}
       <div className="kpi-grid">
@@ -107,7 +166,7 @@ export const AdminDashboardPage: React.FC = () => {
         <div className="kpi-card">
           <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>Team & Inventory</span>
           <strong style={{ fontSize: 24 }}>{staff.length} / {inventory.length}</strong>
-          <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{pendingStaffCount} Pending Verification</span>
+          <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Active Staff &amp; Stock Items</span>
         </div>
         <div className="kpi-card">
           <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>Warnings & Alerts</span>
@@ -135,15 +194,6 @@ export const AdminDashboardPage: React.FC = () => {
               {p.label}
             </button>
           ))}
-        </div>
-
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button className="btn btn-sm flow-badge-NURSE" onClick={() => navigate('New_Patient_Signup_page')}>
-            <Plus size={14} /> New Patient Registration
-          </button>
-          <button className="btn btn-sm flow-badge-PENDING" onClick={() => navigate('Approval_Pending_Page')}>
-            Approval & Consent ({pendingStaffCount})
-          </button>
         </div>
       </div>
 
@@ -203,15 +253,7 @@ export const AdminDashboardPage: React.FC = () => {
             })}
             {filteredVisits.length === 0 && (
               <div style={{ padding: '20px 10px', textAlign: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
-                <p style={{ margin: '0 0 10px' }}>No clinic visits recorded yet.</p>
-                <div style={{ display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <button className="btn btn-sm flow-badge-NURSE" onClick={() => navigate('New_Patient_Signup_page')}>
-                    Register New Patient (MRN)
-                  </button>
-                  <button className="btn btn-sm flow-badge-FORMS" onClick={() => navigate('Clinic_Registration_Form')}>
-                    Register Clinic
-                  </button>
-                </div>
+                <p style={{ margin: 0 }}>No clinic visits recorded yet.</p>
               </div>
             )}
           </div>
@@ -276,58 +318,68 @@ export const AdminDashboardPage: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <button
-                className="btn flow-badge-NURSE"
-                onClick={() => {
-                  setSelectedPatientMrn(drawerVisit.patientMrn);
-                  setSelectedVisitId(drawerVisit.id);
-                  setDrawerVisit(null);
-                  navigate('Patient_Vitals_page');
-                }}
-              >
-                Open Vitals & Complaints (Nurse/Doctor)
-              </button>
-              <button
-                className="btn flow-badge-FORMS"
-                onClick={() => {
-                  setSelectedVisitId(drawerVisit.id);
-                  setDrawerVisit(null);
-                  navigate('Patient_Triage_page');
-                }}
-              >
-                Open Triage & Waiting List
-              </button>
-              <button
-                className="btn flow-badge-DOCTOR"
-                onClick={() => {
-                  setSelectedPatientMrn(drawerVisit.patientMrn);
-                  setSelectedVisitId(drawerVisit.id);
-                  setDrawerVisit(null);
-                  navigate('E_Prescription_Generation');
-                }}
-              >
-                Doctor Visit → Generate E-Prescription
-              </button>
-              <button
-                className="btn flow-badge-LAB_TECH"
-                onClick={() => {
-                  setDrawerVisit(null);
-                  navigate('Lab_Report_Entry_Page');
-                }}
-              >
-                Lab Requests & Report Generation
-              </button>
-              <button
-                className="btn flow-badge-PHARMACIST"
-                onClick={() => {
-                  const rx = prescriptions.find((p) => p.visitId === drawerVisit.id);
-                  if (rx) setSelectedPrescriptionId(rx.id);
-                  setDrawerVisit(null);
-                  navigate('Billing_Page');
-                }}
-              >
-                Pharmacy & Billing
-              </button>
+              {isPageAllowedForRole(currentRole, 'Patient_Vitals_page') && (
+                <button
+                  className="btn flow-badge-NURSE"
+                  onClick={() => {
+                    setSelectedPatientMrn(drawerVisit.patientMrn);
+                    setSelectedVisitId(drawerVisit.id);
+                    setDrawerVisit(null);
+                    navigate('Patient_Vitals_page');
+                  }}
+                >
+                  Open Vitals & Complaints (Nurse/Doctor)
+                </button>
+              )}
+              {isPageAllowedForRole(currentRole, 'Patient_Triage_page') && (
+                <button
+                  className="btn flow-badge-FORMS"
+                  onClick={() => {
+                    setSelectedVisitId(drawerVisit.id);
+                    setDrawerVisit(null);
+                    navigate('Patient_Triage_page');
+                  }}
+                >
+                  Open Triage & Waiting List
+                </button>
+              )}
+              {isPageAllowedForRole(currentRole, 'E_Prescription_Generation') && (
+                <button
+                  className="btn flow-badge-DOCTOR"
+                  onClick={() => {
+                    setSelectedPatientMrn(drawerVisit.patientMrn);
+                    setSelectedVisitId(drawerVisit.id);
+                    setDrawerVisit(null);
+                    navigate('E_Prescription_Generation');
+                  }}
+                >
+                  Doctor Visit → Generate E-Prescription
+                </button>
+              )}
+              {isPageAllowedForRole(currentRole, 'Lab_Report_Entry_Page') && (
+                <button
+                  className="btn flow-badge-LAB_TECH"
+                  onClick={() => {
+                    setDrawerVisit(null);
+                    navigate('Lab_Report_Entry_Page');
+                  }}
+                >
+                  Lab Requests & Report Generation
+                </button>
+              )}
+              {isPageAllowedForRole(currentRole, 'Billing_Page') && (
+                <button
+                  className="btn flow-badge-PHARMACIST"
+                  onClick={() => {
+                    const rx = prescriptions.find((p) => p.visitId === drawerVisit.id);
+                    if (rx) setSelectedPrescriptionId(rx.id);
+                    setDrawerVisit(null);
+                    navigate('Billing_Page');
+                  }}
+                >
+                  Pharmacy & Billing
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -342,7 +394,7 @@ interface StaffRolePageProps {
 }
 
 export const StaffSignupPage: React.FC<StaffRolePageProps> = ({ targetRole, profilePage }) => {
-  const { loggedInUser, upsertStaff, navigate } = useEopd();
+  const { loggedInUser, provisionStaff, navigate } = useEopd();
   const isDoctor = targetRole === 'DOCTOR';
   const meta = ROLE_META[targetRole];
 
@@ -350,42 +402,78 @@ export const StaffSignupPage: React.FC<StaffRolePageProps> = ({ targetRole, prof
   const [age, setAge] = useState(30);
   const [sex, setSex] = useState<'Male' | 'Female' | 'Other'>('Male');
   const [degree, setDegree] = useState('');
-  const [degreeCert, setDegreeCert] = useState('degree_certificate.pdf');
+  const [degreeCert, setDegreeCert] = useState('');
+  const [degreeCertUrl, setDegreeCertUrl] = useState('');
   const [phone, setPhone] = useState('');
+  const [loginUsername, setLoginUsername] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
   const [regNo, setRegNo] = useState('');
   const [timings, setTimings] = useState('09:00 AM - 05:00 PM');
   const [eRxService, setERxService] = useState(true);
   const [expYears, setExpYears] = useState('3 Years');
-  const [expCert, setExpCert] = useState('experience_certificate.pdf');
+  const [expCert, setExpCert] = useState('');
+  const [expCertUrl, setExpCertUrl] = useState('');
+  const [uploadingCert, setUploadingCert] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [formErr, setFormErr] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormErr('');
+    if (!name.trim() || !degree.trim()) {
+      setFormErr('Name and Degree are required.');
+      return;
+    }
+    if (phone.replace(/[^0-9]/g, '').length < 7) {
+      setFormErr('Please enter a valid phone number.');
+      return;
+    }
+    if (age < 18 || age > 100) {
+      setFormErr('Age must be between 18 and 100.');
+      return;
+    }
+    if (loginUsername.trim().length < 3 || loginPassword.length < 4) {
+      setFormErr('Login username (min 3 chars) and password (min 4 chars) are required.');
+      return;
+    }
     const member: StaffMember = {
       id: `${targetRole.slice(0, 3)}-${Date.now().toString().slice(-4)}`,
       role: targetRole,
-      name,
+      name: name.trim(),
       age,
       sex,
-      degree,
-      degreeCertificateName: degreeCert,
-      phoneNumber: phone,
+      degree: degree.trim(),
+      degreeCertificateName: degreeCert || 'Not uploaded',
+      degreeCertificateUrl: degreeCertUrl || undefined,
+      phoneNumber: phone.trim(),
+      loginUsername: loginUsername.trim().toLowerCase(),
       ...(isDoctor
         ? {
-            registrationNumber: regNo,
-            clinicTimings: timings,
-            ePrescriptionService: eRxService,
-          }
+          registrationNumber: regNo,
+          clinicTimings: timings,
+          ePrescriptionService: eRxService,
+        }
         : {
-            experienceYears: expYears,
-            experienceCertificateName: expCert,
-          }),
-      verified: false,
-      credentialsCreated: false,
-      credentialsShared: false,
-      consentSigned: false,
+          experienceYears: expYears,
+          experienceCertificateName: expCert || 'Not uploaded',
+          experienceCertificateUrl: expCertUrl || undefined,
+        }),
+      verified: true,
+      credentialsCreated: true,
+      credentialsShared: true,
+      consentSigned: true,
+      consentSignedAt: new Date().toISOString(),
     };
-    upsertStaff(member);
-    navigate('Approval_Pending_Page');
+    setSubmitting(true);
+    try {
+      await provisionStaff(member, loginUsername.trim().toLowerCase(), loginPassword);
+      navigate(profilePage);
+    } catch (err) {
+      setFormErr(err instanceof Error ? err.message : 'Failed to register staff.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -394,7 +482,7 @@ export const StaffSignupPage: React.FC<StaffRolePageProps> = ({ targetRole, prof
         <div>
           <h2 style={{ margin: 0, fontSize: 18 }}>{meta.label} Registration</h2>
           <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
-            Submits staff details for Admin verification, credential issuance, and consent.
+            Create staff profile and issue login credentials.
           </p>
         </div>
         <span className={`badge ${meta.badgeClass}`}>{meta.shortLabel}</span>
@@ -403,15 +491,15 @@ export const StaffSignupPage: React.FC<StaffRolePageProps> = ({ targetRole, prof
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div className="form-grid">
           <div className="field">
-            <label>Name</label>
+            <label>Name<span className="req">*</span></label>
             <input required value={name} onChange={(e) => setName(e.target.value)} placeholder={`Enter ${meta.label} name`} />
           </div>
           <div className="field">
-            <label>Age</label>
-            <input type="number" min={18} required value={age} onChange={(e) => setAge(Number(e.target.value))} />
+            <label>Age<span className="req">*</span></label>
+            <input type="number" min={18} max={100} required value={age} onChange={(e) => setAge(Number(e.target.value))} />
           </div>
           <div className="field">
-            <label>Sex</label>
+            <label>Sex<span className="req">*</span></label>
             <select value={sex} onChange={(e) => setSex(e.target.value as 'Male' | 'Female' | 'Other')}>
               <option value="Male">Male</option>
               <option value="Female">Female</option>
@@ -419,29 +507,47 @@ export const StaffSignupPage: React.FC<StaffRolePageProps> = ({ targetRole, prof
             </select>
           </div>
           <div className="field">
-            <label>Phone Number</label>
-            <input required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit mobile number" />
+            <label>Phone Number<span className="req">*</span></label>
+            <input type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit mobile number" />
           </div>
           <div className="field">
-            <label>Degree</label>
+            <label>Degree<span className="req">*</span></label>
             <input required value={degree} onChange={(e) => setDegree(e.target.value)} placeholder={isDoctor ? 'M.B.B.S., M.D.' : 'B.Sc / DMLT / B.Pharm'} />
           </div>
           <div className="field">
-            <label>Upload Degree Certificate</label>
+            <label>Upload Degree Certificate (PDF / Image)</label>
             <input
               type="file"
-              onChange={(e) => setDegreeCert(e.target.files?.[0]?.name || 'degree_certificate.pdf')}
+              accept=".pdf,image/*"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                setFormErr('');
+                setUploadingCert(true);
+                try {
+                  const uploaded = await readAndUploadCertificate(file);
+                  setDegreeCert(uploaded.fileName);
+                  setDegreeCertUrl(uploaded.url);
+                } catch (err) {
+                  setFormErr(err instanceof Error ? err.message : 'Certificate upload failed.');
+                } finally {
+                  setUploadingCert(false);
+                }
+              }}
             />
+            {degreeCertUrl && (
+              <span style={{ fontSize: 11.5, color: '#059669' }}>Uploaded: {degreeCert}</span>
+            )}
           </div>
 
           {isDoctor ? (
             <>
               <div className="field">
-                <label>Registration Number</label>
+                <label>Registration Number<span className="req">*</span></label>
                 <input required value={regNo} onChange={(e) => setRegNo(e.target.value)} placeholder="Medical Council Reg. No." />
               </div>
               <div className="field">
-                <label>Clinic Timings</label>
+                <label>Clinic Timings<span className="req">*</span></label>
                 <input required value={timings} onChange={(e) => setTimings(e.target.value)} />
               </div>
               <div className="field">
@@ -455,23 +561,67 @@ export const StaffSignupPage: React.FC<StaffRolePageProps> = ({ targetRole, prof
           ) : (
             <>
               <div className="field">
-                <label>Experience</label>
+                <label>Experience<span className="req">*</span></label>
                 <input required value={expYears} onChange={(e) => setExpYears(e.target.value)} placeholder="e.g. 4 Years" />
               </div>
               <div className="field">
-                <label>Upload Experience Certificate</label>
+                <label>Upload Experience Certificate (PDF / Image)</label>
                 <input
                   type="file"
-                  onChange={(e) => setExpCert(e.target.files?.[0]?.name || 'experience_certificate.pdf')}
+                  accept=".pdf,image/*"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    setFormErr('');
+                    setUploadingCert(true);
+                    try {
+                      const uploaded = await readAndUploadCertificate(file);
+                      setExpCert(uploaded.fileName);
+                      setExpCertUrl(uploaded.url);
+                    } catch (err) {
+                      setFormErr(err instanceof Error ? err.message : 'Certificate upload failed.');
+                    } finally {
+                      setUploadingCert(false);
+                    }
+                  }}
                 />
+                {expCertUrl && (
+                  <span style={{ fontSize: 11.5, color: '#059669' }}>Uploaded: {expCert}</span>
+                )}
               </div>
             </>
           )}
+          <div className="field">
+            <label>Login Username<span className="req">*</span></label>
+            <input
+              required
+              minLength={3}
+              value={loginUsername}
+              onChange={(e) => setLoginUsername(e.target.value)}
+              placeholder={`e.g. ${targetRole.toLowerCase().slice(0, 4)}.name`}
+            />
+          </div>
+          <div className="field">
+            <label>Login Password<span className="req">*</span></label>
+            <PasswordInput
+              required
+              minLength={4}
+              value={loginPassword}
+              onChange={(e) => setLoginPassword(e.target.value)}
+              placeholder="Min 4 characters"
+            />
+          </div>
         </div>
 
+        {formErr && (
+          <div className="badge flow-badge-ALERT" style={{ padding: '8px 12px', borderRadius: 8, whiteSpace: 'normal' }}>
+            {formErr}
+          </div>
+        )}
+
         <div style={{ display: 'flex', gap: 10 }}>
-          <button type="submit" className="btn btn-primary">
-            Register {meta.shortLabel} → Pending Verification
+          <button type="submit" disabled={submitting || uploadingCert} className="btn btn-primary">
+            {uploadingCert ? 'Uploading file...' : submitting ? 'Saving...' : `Create ${meta.shortLabel} & Issue Login`}
           </button>
           {loggedInUser && (
             <button type="button" className="btn" onClick={() => navigate(profilePage)}>
@@ -479,6 +629,7 @@ export const StaffSignupPage: React.FC<StaffRolePageProps> = ({ targetRole, prof
             </button>
           )}
         </div>
+        <div className="req-note">Fields marked with <span className="req">*</span> are required.</div>
       </form>
     </div>
   );
@@ -495,6 +646,8 @@ export const StaffProfilePage: React.FC<{
     currentRole === 'ADMIN' ||
     (currentRole === 'DOCTOR' && targetRole === 'DOCTOR' && canEdit(currentRole, 'staff_profiles'));
   const [editing, setEditing] = useState<StaffMember | null>(null);
+  const [editUploadErr, setEditUploadErr] = useState('');
+  const [previewDoc, setPreviewDoc] = useState<{ title: string; fileName: string; url: string } | null>(null);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -502,15 +655,12 @@ export const StaffProfilePage: React.FC<{
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>{meta.label} Profiles</h2>
-            <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
-              {currentRole === 'ADMIN'
-                ? 'Admin Dashboard VIEW/EDIT access enabled.'
-                : `${ROLE_META[currentRole].shortLabel} access: ${canModify ? 'Edit enabled' : 'READ ONLY'}`}
-            </p>
           </div>
-          <button className="btn btn-sm btn-primary" onClick={() => navigate(signupPage)}>
-            <Plus size={14} /> Add {meta.shortLabel}
-          </button>
+          {isPageAllowedForRole(currentRole, signupPage) && (
+            <button className="btn btn-sm btn-primary" onClick={() => navigate(signupPage)}>
+              <Plus size={14} /> Add {meta.shortLabel}
+            </button>
+          )}
         </div>
 
         <div style={{ overflowX: 'auto' }}>
@@ -537,7 +687,25 @@ export const StaffProfilePage: React.FC<{
                   </td>
                   <td>
                     <div>{m.degree}</div>
-                    <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{m.degreeCertificateName}</div>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
+                      <span>{m.degreeCertificateName}</span>
+                      {m.degreeCertificateUrl && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          style={{ padding: '2px 7px', fontSize: 11 }}
+                          onClick={() =>
+                            setPreviewDoc({
+                              title: `${m.name} — Degree Certificate`,
+                              fileName: m.degreeCertificateName,
+                              url: m.degreeCertificateUrl!,
+                            })
+                          }
+                        >
+                          <Eye size={11} /> View
+                        </button>
+                      )}
+                    </div>
                   </td>
                   <td>
                     {targetRole === 'DOCTOR' ? (
@@ -549,7 +717,25 @@ export const StaffProfilePage: React.FC<{
                     ) : (
                       <div style={{ fontSize: 12.5 }}>
                         <div>{m.experienceYears}</div>
-                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{m.experienceCertificateName}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
+                          <span>{m.experienceCertificateName}</span>
+                          {m.experienceCertificateUrl && (
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              style={{ padding: '2px 7px', fontSize: 11 }}
+                              onClick={() =>
+                                setPreviewDoc({
+                                  title: `${m.name} — Experience Certificate`,
+                                  fileName: m.experienceCertificateName || 'experience_certificate',
+                                  url: m.experienceCertificateUrl!,
+                                })
+                              }
+                            >
+                              <Eye size={11} /> View
+                            </button>
+                          )}
+                        </div>
                       </div>
                     )}
                   </td>
@@ -560,13 +746,11 @@ export const StaffProfilePage: React.FC<{
                   </td>
                   <td>
                     {canModify ? (
-                      <button className="btn btn-sm" onClick={() => setEditing(m)}>
-                        <Edit3 size={12} /> View / Edit
+                      <button className="btn btn-sm" onClick={() => { setEditUploadErr(''); setEditing(m); }}>
+                        <Edit3 size={12} /> Edit
                       </button>
                     ) : (
-                      <span className="badge" style={{ background: '#f1f5f9' }}>
-                        <Eye size={11} /> READ
-                      </span>
+                      <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>—</span>
                     )}
                   </td>
                 </tr>
@@ -601,7 +785,54 @@ export const StaffProfilePage: React.FC<{
                 />
               </div>
             )}
+            <div className="field">
+              <label>Upload / Replace Degree Certificate</label>
+              <input
+                type="file"
+                accept=".pdf,image/*"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  setEditUploadErr('');
+                  try {
+                    const uploaded = await readAndUploadCertificate(file);
+                    setEditing((prev) =>
+                      prev ? { ...prev, degreeCertificateName: uploaded.fileName, degreeCertificateUrl: uploaded.url } : prev
+                    );
+                  } catch (err) {
+                    setEditUploadErr(err instanceof Error ? err.message : 'Upload failed.');
+                  }
+                }}
+              />
+            </div>
+            {targetRole !== 'DOCTOR' && (
+              <div className="field">
+                <label>Upload / Replace Experience Certificate</label>
+                <input
+                  type="file"
+                  accept=".pdf,image/*"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    setEditUploadErr('');
+                    try {
+                      const uploaded = await readAndUploadCertificate(file);
+                      setEditing((prev) =>
+                        prev ? { ...prev, experienceCertificateName: uploaded.fileName, experienceCertificateUrl: uploaded.url } : prev
+                      );
+                    } catch (err) {
+                      setEditUploadErr(err instanceof Error ? err.message : 'Upload failed.');
+                    }
+                  }}
+                />
+              </div>
+            )}
           </div>
+          {editUploadErr && (
+            <div className="badge flow-badge-ALERT" style={{ padding: '6px 10px', borderRadius: 8, marginTop: 8 }}>
+              {editUploadErr}
+            </div>
+          )}
           <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
             <button
               className="btn btn-sm btn-primary"
@@ -615,6 +846,44 @@ export const StaffProfilePage: React.FC<{
             <button className="btn btn-sm" onClick={() => setEditing(null)}>
               Cancel
             </button>
+          </div>
+        </div>
+      )}
+
+      {previewDoc && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.55)',
+            zIndex: 60,
+            display: 'grid',
+            placeItems: 'center',
+            padding: 16,
+          }}
+        >
+          <div className="card" style={{ width: '100%', maxWidth: 820, maxHeight: '90vh', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+              <div>
+                <strong style={{ fontSize: 15 }}>{previewDoc.title}</strong>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{previewDoc.fileName}</div>
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <a className="btn btn-sm btn-primary" href={previewDoc.url} target="_blank" rel="noreferrer">
+                  Open / Download
+                </a>
+                <button type="button" className="btn btn-sm" onClick={() => setPreviewDoc(null)}>
+                  Close
+                </button>
+              </div>
+            </div>
+            <div style={{ flex: 1, minHeight: 360, maxHeight: '72vh', overflow: 'auto', border: '1px solid var(--border-subtle)', borderRadius: 8, background: '#f8fafc', display: 'grid', placeItems: 'center' }}>
+              {previewDoc.url.toLowerCase().endsWith('.pdf') ? (
+                <iframe title={previewDoc.title} src={previewDoc.url} style={{ width: '100%', height: '68vh', border: 0 }} />
+              ) : (
+                <img src={previewDoc.url} alt={previewDoc.title} style={{ maxWidth: '100%', maxHeight: '68vh', objectFit: 'contain' }} />
+              )}
+            </div>
           </div>
         </div>
       )}

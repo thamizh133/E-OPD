@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Activity, AlertTriangle, ArrowRight, HeartPulse, Plus, Search, Stethoscope, UserPlus } from '../components/Icons';
 import { useEopd } from '../context/EopdContext';
-import { canCreate, canEdit } from '../data/rbac';
+import { canCreate, canEdit, isPageAllowedForRole } from '../data/rbac';
 import { DEFAULT_DISEASE_HISTORY_TEMPLATE } from '../data/seed';
 import { computeBmi } from '../utils/clinical';
 import { DiseaseHistoryEntry, Patient, VisitEntry } from '../types/eopd';
@@ -69,11 +69,11 @@ export const NewPatientSignupPage: React.FC = () => {
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div className="form-grid">
             <div className="field">
-              <label>Name</label>
+              <label>Name<span className="req">*</span></label>
               <input required disabled={!allowed} value={name} onChange={(e) => setName(e.target.value)} placeholder="Patient full name" />
             </div>
             <div className="field">
-              <label>Date of Birth (Default Portal Password)</label>
+              <label>Date of Birth (Default Portal Password)<span className="req">*</span></label>
               <input
                 type="date"
                 required
@@ -90,11 +90,11 @@ export const NewPatientSignupPage: React.FC = () => {
               />
             </div>
             <div className="field">
-              <label>Age</label>
-              <input type="number" min={0} required disabled={!allowed} value={age} onChange={(e) => setAge(Number(e.target.value))} />
+              <label>Age<span className="req">*</span></label>
+              <input type="number" min={0} max={130} required disabled={!allowed} value={age} onChange={(e) => setAge(Number(e.target.value))} />
             </div>
             <div className="field">
-              <label>Sex</label>
+              <label>Sex<span className="req">*</span></label>
               <select disabled={!allowed} value={sex} onChange={(e) => setSex(e.target.value as Patient['sex'])}>
                 <option value="Male">Male</option>
                 <option value="Female">Female</option>
@@ -102,7 +102,7 @@ export const NewPatientSignupPage: React.FC = () => {
               </select>
             </div>
             <div className="field">
-              <label>Address</label>
+              <label>Address<span className="req">*</span></label>
               <input required disabled={!allowed} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Street, City" />
             </div>
             <div className="field">
@@ -110,16 +110,16 @@ export const NewPatientSignupPage: React.FC = () => {
               <input disabled={!allowed} value={govIdOptional} onChange={(e) => setGovIdOptional(e.target.value)} placeholder="Aadhaar / PAN / Optional" />
             </div>
             <div className="field">
-              <label>Phone Number</label>
-              <input required disabled={!allowed} value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} placeholder="10-digit mobile" />
+              <label>Phone Number<span className="req">*</span></label>
+              <input type="tel" minLength={7} required disabled={!allowed} value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} placeholder="10-digit mobile" />
             </div>
             <div className="field">
-              <label>Height (cm)</label>
-              <input type="number" required disabled={!allowed} value={heightCm} onChange={(e) => setHeightCm(Number(e.target.value))} />
+              <label>Height (cm)<span className="req">*</span></label>
+              <input type="number" min={20} max={260} required disabled={!allowed} value={heightCm} onChange={(e) => setHeightCm(Number(e.target.value))} />
             </div>
             <div className="field">
-              <label>Weight (kg)</label>
-              <input type="number" required disabled={!allowed} value={weightKg} onChange={(e) => setWeightKg(Number(e.target.value))} />
+              <label>Weight (kg)<span className="req">*</span></label>
+              <input type="number" min={1} max={350} required disabled={!allowed} value={weightKg} onChange={(e) => setWeightKg(Number(e.target.value))} />
             </div>
             <div className="field">
               <label>Differently Abled</label>
@@ -147,7 +147,7 @@ export const NewPatientSignupPage: React.FC = () => {
 
           <div>
             <strong style={{ fontSize: 13.5, display: 'block', marginBottom: 8 }}>
-              9. Disease History and Medications History
+              Disease History and Medications History
             </strong>
             <div style={{ overflowX: 'auto' }}>
               <table className="data-table">
@@ -197,6 +197,7 @@ export const NewPatientSignupPage: React.FC = () => {
             <button type="submit" disabled={!allowed} className="btn btn-primary">
               <UserPlus size={15} /> Save & Generate MRN Number
             </button>
+            <span className="req-note" style={{ marginTop: 0 }}>Fields marked with <span className="req">*</span> are required.</span>
             {createdMrn && (
               <>
                 <span className="badge flow-badge-DOCTOR" style={{ padding: '7px 12px' }}>
@@ -209,13 +210,15 @@ export const NewPatientSignupPage: React.FC = () => {
                 >
                   Patient Details Page
                 </button>
-                <button
-                  type="button"
-                  className="btn flow-badge-NURSE"
-                  onClick={() => navigate('Patient_Vitals_page')}
-                >
-                  Proceed to Patient Vitals Page <ArrowRight size={14} />
-                </button>
+                {isPageAllowedForRole(currentRole, 'Patient_Vitals_page') && (
+                  <button
+                    type="button"
+                    className="btn flow-badge-NURSE"
+                    onClick={() => navigate('Patient_Vitals_page')}
+                  >
+                    Proceed to Patient Vitals Page <ArrowRight size={14} />
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -249,9 +252,11 @@ export const ExistingPatientDetailsPage: React.FC = () => {
       <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8, flexWrap: 'wrap' }}>
           <h2 style={{ margin: 0, fontSize: 17 }}>Existing Patient Details (Search MRN / Name)</h2>
-          <button className="btn btn-sm flow-badge-NURSE" onClick={() => navigate('New_Patient_Signup_page')}>
-            <Plus size={14} /> New Patient
-          </button>
+          {isPageAllowedForRole(currentRole, 'New_Patient_Signup_page') && (
+            <button className="btn btn-sm flow-badge-NURSE" onClick={() => navigate('New_Patient_Signup_page')}>
+              <Plus size={14} /> New Patient
+            </button>
+          )}
         </div>
 
         <div style={{ position: 'relative', marginBottom: 12 }}>
@@ -362,15 +367,17 @@ export const ExistingPatientDetailsPage: React.FC = () => {
               )}
             </div>
 
-            <button
-              className="btn flow-badge-NURSE"
-              onClick={() => {
-                setSelectedPatientMrn(activePatient.mrn);
-                navigate('Patient_Vitals_page');
-              }}
-            >
-              ADD → Patient Vitals Page <ArrowRight size={14} />
-            </button>
+            {isPageAllowedForRole(currentRole, 'Patient_Vitals_page') && (
+              <button
+                className="btn flow-badge-NURSE"
+                onClick={() => {
+                  setSelectedPatientMrn(activePatient.mrn);
+                  navigate('Patient_Vitals_page');
+                }}
+              >
+                ADD → Patient Vitals Page <ArrowRight size={14} />
+              </button>
+            )}
           </div>
         ) : (
           <p style={{ color: 'var(--text-muted)' }}>Select or register a patient.</p>
@@ -450,7 +457,7 @@ export const PatientVitalsPage: React.FC = () => {
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div className="form-grid">
           <div className="field">
-            <label>Patient (MRN)</label>
+            <label>Patient (MRN)<span className="req">*</span></label>
             <select value={pt?.mrn || ''} onChange={(e) => setSelectedPatientMrn(e.target.value)}>
               {patients.map((p) => (
                 <option key={p.mrn} value={p.mrn}>
@@ -460,7 +467,7 @@ export const PatientVitalsPage: React.FC = () => {
             </select>
           </div>
           <div className="field">
-            <label>Assign to Doctor</label>
+            <label>Assign to Doctor<span className="req">*</span></label>
             <select value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
               {doctors.map((d) => (
                 <option key={d.id} value={d.id}>
@@ -473,28 +480,28 @@ export const PatientVitalsPage: React.FC = () => {
 
         <div className="form-grid">
           <div className="field">
-            <label>Temp (°F)</label>
-            <input type="number" step="0.1" disabled={!allowed} value={tempF} onChange={(e) => setTempF(Number(e.target.value))} />
+            <label>Temp (°F)<span className="req">*</span></label>
+            <input type="number" min={90} max={110} step="0.1" required disabled={!allowed} value={tempF} onChange={(e) => setTempF(Number(e.target.value))} />
           </div>
           <div className="field">
-            <label>SpO2 (%)</label>
-            <input type="number" disabled={!allowed} value={spo2} onChange={(e) => setSpo2(Number(e.target.value))} />
+            <label>SpO2 (%)<span className="req">*</span></label>
+            <input type="number" min={50} max={100} required disabled={!allowed} value={spo2} onChange={(e) => setSpo2(Number(e.target.value))} />
           </div>
           <div className="field">
-            <label>PR (bpm)</label>
-            <input type="number" disabled={!allowed} value={pr} onChange={(e) => setPr(Number(e.target.value))} />
+            <label>PR (bpm)<span className="req">*</span></label>
+            <input type="number" min={30} max={220} required disabled={!allowed} value={pr} onChange={(e) => setPr(Number(e.target.value))} />
           </div>
           <div className="field">
-            <label>BP (mmHg)</label>
-            <input disabled={!allowed} value={bp} onChange={(e) => setBp(e.target.value)} placeholder="120/80" />
+            <label>BP (mmHg)<span className="req">*</span></label>
+            <input required pattern="\d{2,3}\s*/\s*\d{2,3}" title="Format: e.g. 120/80" disabled={!allowed} value={bp} onChange={(e) => setBp(e.target.value)} placeholder="120/80" />
           </div>
           <div className="field">
-            <label>Weight (kg)</label>
-            <input type="number" step="0.1" disabled={!allowed} value={weightKg} onChange={(e) => setWeightKg(Number(e.target.value))} />
+            <label>Weight (kg)<span className="req">*</span></label>
+            <input type="number" min={1} max={350} step="0.1" required disabled={!allowed} value={weightKg} onChange={(e) => setWeightKg(Number(e.target.value))} />
           </div>
           <div className="field">
-            <label>Height (cm)</label>
-            <input type="number" disabled={!allowed} value={heightCm} onChange={(e) => setHeightCm(Number(e.target.value))} />
+            <label>Height (cm)<span className="req">*</span></label>
+            <input type="number" min={20} max={260} required disabled={!allowed} value={heightCm} onChange={(e) => setHeightCm(Number(e.target.value))} />
           </div>
           <div className="field">
             <label>Calculated BMI</label>
@@ -520,6 +527,7 @@ export const PatientVitalsPage: React.FC = () => {
             Save Visit Entry → Patient Triage Page <ArrowRight size={14} />
           </button>
         </div>
+        <div className="req-note">Fields marked with <span className="req">*</span> are required.</div>
       </form>
     </div>
   );
@@ -616,17 +624,19 @@ export const PatientTriagePage: React.FC = () => {
                       </button>
                     </>
                   )}
-                  <button
-                    className="btn btn-sm flow-badge-DOCTOR"
-                    onClick={() => {
-                      setSelectedPatientMrn(v.patientMrn);
-                      setSelectedVisitId(v.id);
-                      updateVisitStage(v.id, 'Doctor_Visit');
-                      navigate('E_Prescription_Generation');
-                    }}
-                  >
-                    <Stethoscope size={13} /> SEES DOCTOR → E-Rx
-                  </button>
+                  {isPageAllowedForRole(currentRole, 'E_Prescription_Generation') && (
+                    <button
+                      className="btn btn-sm flow-badge-DOCTOR"
+                      onClick={() => {
+                        setSelectedPatientMrn(v.patientMrn);
+                        setSelectedVisitId(v.id);
+                        updateVisitStage(v.id, 'Doctor_Visit');
+                        navigate('E_Prescription_Generation');
+                      }}
+                    >
+                      <Stethoscope size={13} /> SEES DOCTOR → E-Rx
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

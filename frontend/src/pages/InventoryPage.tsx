@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { AlertTriangle, Package, Plus, Trash2, Upload } from '../components/Icons';
+import { AlertTriangle, Download, Edit3, Package, Plus, Trash2, Upload } from '../components/Icons';
 import { useEopd } from '../context/EopdContext';
 import { canCreate, canDelete, canEdit } from '../data/rbac';
 import { InventoryCategory, InventoryItem } from '../types/eopd';
 
-const SUBCATEGORY_OPTIONS: Record<InventoryCategory, string[]> = {
+const DEFAULT_CATEGORY_MAP: Record<string, string[]> = {
   Drugs: ['Tablets', 'Capsules', 'Syrups', 'Drops', 'Ointment', 'Inhaler / Respules', 'IV Fluids'],
   Surgicals: [
     'Venflon & IV Sets',
@@ -21,17 +21,97 @@ const SUBCATEGORY_OPTIONS: Record<InventoryCategory, string[]> = {
 };
 
 export const InventoryPage: React.FC = () => {
-  const { currentRole, inventory, globalSearch, upsertInventoryItem, deleteInventoryItem, importInventoryRows } = useEopd();
+  const { currentRole, clinic, saveClinic, inventory, globalSearch, upsertInventoryItem, deleteInventoryItem, importInventoryRows } = useEopd();
 
   const canAdd = canCreate(currentRole, 'inventory');
   const canModify = canEdit(currentRole, 'inventory');
   const canDel = canDelete(currentRole, 'inventory');
+  const canPersistClinic = canEdit(currentRole, 'clinic');
+
+  const [localCategoryMap, setLocalCategoryMap] = useState<Record<string, string[]>>(
+    () => clinic.inventoryCategories || DEFAULT_CATEGORY_MAP
+  );
+  const categoryMap = clinic.inventoryCategories || localCategoryMap;
+  const categoryNames = Object.keys(categoryMap);
 
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | InventoryCategory>('ALL');
   const [formOpen, setFormOpen] = useState(false);
+  const [catManagerOpen, setCatManagerOpen] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [newSubInputs, setNewSubInputs] = useState<Record<string, string>>({});
+  const [catErr, setCatErr] = useState('');
 
-  const [category, setCategory] = useState<InventoryCategory>('Drugs');
-  const [subCategory, setSubCategory] = useState('Tablets');
+  const updateCategories = (next: Record<string, string[]>) => {
+    setLocalCategoryMap(next);
+    if (canPersistClinic) {
+      saveClinic({ ...clinic, inventoryCategories: next });
+    }
+  };
+
+  const handleAddCategory = (e: React.FormEvent) => {
+    e.preventDefault();
+    setCatErr('');
+    const trimmed = newCategoryName.trim();
+    if (!trimmed) {
+      setCatErr('Category name is required.');
+      return;
+    }
+    if (categoryNames.some((c) => c.toLowerCase() === trimmed.toLowerCase())) {
+      setCatErr(`Category "${trimmed}" already exists.`);
+      return;
+    }
+    updateCategories({ ...categoryMap, [trimmed]: ['General'] });
+    setNewCategoryName('');
+  };
+
+  const handleDeleteCategory = (cat: string) => {
+    if (categoryNames.length <= 1) {
+      setCatErr('At least one category must remain.');
+      return;
+    }
+    const next = { ...categoryMap };
+    delete next[cat];
+    updateCategories(next);
+    if (categoryFilter === cat) setCategoryFilter('ALL');
+    if (category === cat) {
+      const first = Object.keys(next)[0];
+      setCategory(first);
+      setSubCategory(next[first]?.[0] || '');
+    }
+  };
+
+  const handleAddSubCategory = (cat: string) => {
+    setCatErr('');
+    const trimmed = (newSubInputs[cat] || '').trim();
+    if (!trimmed) {
+      setCatErr(`Enter a subcategory name for ${cat}.`);
+      return;
+    }
+    const currentSubs = categoryMap[cat] || [];
+    if (currentSubs.some((s) => s.toLowerCase() === trimmed.toLowerCase())) {
+      setCatErr(`Subcategory "${trimmed}" already exists in ${cat}.`);
+      return;
+    }
+    updateCategories({ ...categoryMap, [cat]: [...currentSubs, trimmed] });
+    setNewSubInputs((prev) => ({ ...prev, [cat]: '' }));
+  };
+
+  const handleDeleteSubCategory = (cat: string, sub: string) => {
+    const currentSubs = categoryMap[cat] || [];
+    if (currentSubs.length <= 1) {
+      setCatErr(`At least one subcategory is required in ${cat}.`);
+      return;
+    }
+    const nextSubs = currentSubs.filter((s) => s !== sub);
+    updateCategories({ ...categoryMap, [cat]: nextSubs });
+    if (category === cat && subCategory === sub) {
+      setSubCategory(nextSubs[0] || '');
+    }
+  };
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [category, setCategory] = useState<InventoryCategory>(categoryNames[0] || 'Drugs');
+  const [subCategory, setSubCategory] = useState(categoryMap[categoryNames[0] || 'Drugs']?.[0] || 'Tablets');
   const [genericName, setGenericName] = useState('');
   const [brandName, setBrandName] = useState('');
   const [batchNo, setBatchNo] = useState('');
@@ -53,11 +133,31 @@ export const InventoryPage: React.FC = () => {
     return `${item.genericName} ${item.brandName} ${item.batchNo} ${item.subCategory}`.toLowerCase().includes(q);
   });
 
+  const startEdit = (item: InventoryItem) => {
+    setEditingId(item.id);
+    setCategory(item.category);
+    setSubCategory(item.subCategory);
+    setGenericName(item.genericName);
+    setBrandName(item.brandName);
+    setBatchNo(item.batchNo);
+    setExpiryDate(item.expiryDate || '');
+    setHsnCode(item.hsnCode || '');
+    setScheduleType(item.scheduleType || 'OTC');
+    setUnits(item.units);
+    setPerStripCount(item.perStripCount);
+    setStripsCount(item.stripsCount);
+    setReorderLevel(item.reorderLevel);
+    setPerUnitPrice(item.perUnitPrice);
+    setMrp(item.mrp);
+    setGstPercent(item.gstPercent);
+    setFormOpen(true);
+  };
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canAdd) return;
+    if (!canAdd && !canModify) return;
     upsertInventoryItem({
-      id: `INV-${Date.now().toString().slice(-4)}`,
+      id: editingId || `INV-${Date.now().toString().slice(-4)}`,
       category,
       subCategory,
       genericName,
@@ -76,6 +176,7 @@ export const InventoryPage: React.FC = () => {
       gstPercent,
       source: 'Manual',
     });
+    setEditingId(null);
     setGenericName('');
     setBrandName('');
     setBatchNo('');
@@ -101,7 +202,7 @@ export const InventoryPage: React.FC = () => {
           genericName: cols[2] || 'Imported Item',
           brandName: cols[3] || cols[2] || 'Imported',
           batchNo: cols[4] || 'XLS-01',
-          units: 'Units',
+          units: cols[11] || 'Units',
           perStripCount: perStrip,
           stripsCount: strips,
           stockQuantity: perStrip * strips,
@@ -109,11 +210,49 @@ export const InventoryPage: React.FC = () => {
           perUnitPrice: Number(cols[8]) || 10,
           mrp: Number(cols[9]) || 12,
           gstPercent: Number(cols[10]) || 12,
+          expiryDate: cols[12] || undefined,
+          hsnCode: cols[13] || undefined,
+          scheduleType: (['OTC', 'H', 'H1', 'X'].includes(cols[14]) ? cols[14] : 'OTC') as InventoryItem['scheduleType'],
           source: 'Excel',
         });
       }
     });
     if (imported.length > 0) importInventoryRows(imported);
+    e.target.value = '';
+  };
+
+  const handleDownloadCsvTemplate = () => {
+    const headers = [
+      'Category',
+      'SubCategory',
+      'GenericName',
+      'BrandName',
+      'BatchNo',
+      'PerStripCount',
+      'StripsCount',
+      'ReorderLevel',
+      'PerUnitPrice',
+      'MRP',
+      'GSTPercent',
+      'Units',
+      'ExpiryDate',
+      'HSNCode',
+      'ScheduleType',
+    ];
+    const sampleRows = [
+      ['Drugs', 'Tablets', 'Paracetamol 650mg', 'Dolo 650', 'B2601', '15', '20', '60', '2.0', '2.5', '12', 'Tablets', '2027-12-31', '3004', 'OTC'],
+      ['Surgicals', 'Syringes & Injections', 'Disposable Syringe 5ml', 'Dispovan 5ml', 'S2604', '1', '100', '30', '6.0', '8.0', '12', 'Numbers', '2028-06-30', '9018', 'OTC'],
+    ];
+    const csv = [headers.join(','), ...sampleRows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'inventory_import_template.csv';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -129,11 +268,23 @@ export const InventoryPage: React.FC = () => {
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {canAdd && (
               <>
+                <button type="button" className="btn btn-sm" onClick={handleDownloadCsvTemplate}>
+                  <Download size={13} /> CSV Template
+                </button>
                 <label className="btn btn-sm flow-badge-FORMS" style={{ cursor: 'pointer' }}>
                   <Upload size={13} /> Fetch from Excel / CSV
                   <input type="file" accept=".csv" style={{ display: 'none' }} onChange={handleCsvUpload} />
                 </label>
-                <button className="btn btn-sm btn-primary" onClick={() => setFormOpen((v) => !v)}>
+                <button className="btn btn-sm" onClick={() => setCatManagerOpen((v) => !v)}>
+                  Manage Categories
+                </button>
+                <button
+                  className="btn btn-sm btn-primary"
+                  onClick={() => {
+                    setEditingId(null);
+                    setFormOpen((v) => !v);
+                  }}
+                >
                   <Plus size={14} /> Create Inventory Item
                 </button>
               </>
@@ -142,9 +293,90 @@ export const InventoryPage: React.FC = () => {
         </div>
       </div>
 
-      {formOpen && canAdd && (
+      {catManagerOpen && canAdd && (
+        <div className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <strong style={{ fontSize: 15 }}>Manage Categories &amp; Subcategories</strong>
+            <button type="button" className="btn btn-sm" onClick={() => setCatManagerOpen(false)}>Close</button>
+          </div>
+
+          <form onSubmit={handleAddCategory} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'end', marginBottom: 12 }}>
+            <div className="field" style={{ flex: '1 1 220px' }}>
+              <label>New Category Name<span className="req">*</span></label>
+              <input
+                required
+                value={newCategoryName}
+                onChange={(e) => setNewCategoryName(e.target.value)}
+                placeholder="e.g. Consumables"
+              />
+            </div>
+            <button type="submit" className="btn btn-sm btn-primary">
+              <Plus size={13} /> Add Category
+            </button>
+            <span className="req-note" style={{ marginTop: 0 }}>Fields marked with <span className="req">*</span> are required.</span>
+          </form>
+
+          {catErr && (
+            <div className="badge flow-badge-ALERT" style={{ padding: '6px 10px', borderRadius: 8, marginBottom: 10 }}>
+              {catErr}
+            </div>
+          )}
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
+            {categoryNames.map((cat) => (
+              <div key={cat} style={{ border: '1px solid var(--border-subtle)', borderRadius: 10, padding: 12, background: 'var(--bg-muted)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                  <strong style={{ fontSize: 13.5 }}>{cat}</strong>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-danger"
+                    title="Delete category"
+                    onClick={() => handleDeleteCategory(cat)}
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                  {(categoryMap[cat] || []).map((sub) => (
+                    <span
+                      key={sub}
+                      className="badge"
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '4px 8px', background: '#ffffff' }}
+                    >
+                      {sub}
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSubCategory(cat, sub)}
+                        title="Remove subcategory"
+                        style={{ border: 0, background: 'transparent', cursor: 'pointer', padding: 0, fontWeight: 700, color: '#dc2626' }}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input
+                    style={{ flex: 1, padding: '5px 8px', borderRadius: 6, border: '1px solid var(--border-strong)', fontSize: 12 }}
+                    placeholder="Add subcategory..."
+                    value={newSubInputs[cat] || ''}
+                    onChange={(e) => setNewSubInputs((prev) => ({ ...prev, [cat]: e.target.value }))}
+                  />
+                  <button type="button" className="btn btn-sm" onClick={() => handleAddSubCategory(cat)}>
+                    Add
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {formOpen && (canAdd || (canModify && editingId)) && (
         <form onSubmit={handleSave} className="card">
-          <strong style={{ display: 'block', marginBottom: 12 }}>Create Inventory Item (Dynamic Form)</strong>
+          <strong style={{ display: 'block', marginBottom: 12 }}>
+            {editingId ? 'Edit Inventory Item' : 'Create Inventory Item'}
+          </strong>
           <div className="form-grid">
             <div className="field">
               <label>Category</label>
@@ -153,10 +385,10 @@ export const InventoryPage: React.FC = () => {
                 onChange={(e) => {
                   const nextCat = e.target.value as InventoryCategory;
                   setCategory(nextCat);
-                  setSubCategory(SUBCATEGORY_OPTIONS[nextCat][0]);
+                  setSubCategory((categoryMap[nextCat] || [])[0] || '');
                 }}
               >
-                {(Object.keys(SUBCATEGORY_OPTIONS) as InventoryCategory[]).map((c) => (
+                {categoryNames.map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
               </select>
@@ -164,21 +396,21 @@ export const InventoryPage: React.FC = () => {
             <div className="field">
               <label>Sub-Category</label>
               <select value={subCategory} onChange={(e) => setSubCategory(e.target.value)}>
-                {SUBCATEGORY_OPTIONS[category].map((s) => (
+                {(categoryMap[category] || []).map((s) => (
                   <option key={s} value={s}>{s}</option>
                 ))}
               </select>
             </div>
             <div className="field">
-              <label>Drug / Generic Name (from Doctors)</label>
+              <label>Drug / Generic Name<span className="req">*</span></label>
               <input required value={genericName} onChange={(e) => setGenericName(e.target.value)} />
             </div>
             <div className="field">
-              <label>Brand Name (Company Package Name)</label>
+              <label>Brand Name<span className="req">*</span></label>
               <input required value={brandName} onChange={(e) => setBrandName(e.target.value)} />
             </div>
             <div className="field">
-              <label>Batch No</label>
+              <label>Batch No<span className="req">*</span></label>
               <input required value={batchNo} onChange={(e) => setBatchNo(e.target.value)} />
             </div>
             <div className="field">
@@ -199,38 +431,50 @@ export const InventoryPage: React.FC = () => {
               </select>
             </div>
             <div className="field">
-              <label>Units (Strips, Pack, Numbers)</label>
+              <label>Units (Strips, Pack, Numbers)<span className="req">*</span></label>
               <input required value={units} onChange={(e) => setUnits(e.target.value)} />
             </div>
             <div className="field">
-              <label>Per Strip / Pack Count</label>
-              <input type="number" min={1} value={perStripCount} onChange={(e) => setPerStripCount(Number(e.target.value))} />
+              <label>Per Strip / Pack Count<span className="req">*</span></label>
+              <input type="number" min={1} required value={perStripCount} onChange={(e) => setPerStripCount(Number(e.target.value))} />
             </div>
             <div className="field">
-              <label>Total Strips / Packs (Stock = {perStripCount * stripsCount})</label>
-              <input type="number" min={1} value={stripsCount} onChange={(e) => setStripsCount(Number(e.target.value))} />
+              <label>Total Strips / Packs (Stock = {perStripCount * stripsCount})<span className="req">*</span></label>
+              <input type="number" min={1} required value={stripsCount} onChange={(e) => setStripsCount(Number(e.target.value))} />
             </div>
             <div className="field">
-              <label>Low-Stock Reorder Threshold</label>
-              <input type="number" min={1} value={reorderLevel} onChange={(e) => setReorderLevel(Number(e.target.value))} />
+              <label>Low-Stock Reorder Threshold<span className="req">*</span></label>
+              <input type="number" min={1} required value={reorderLevel} onChange={(e) => setReorderLevel(Number(e.target.value))} />
             </div>
             <div className="field">
-              <label>Per Unit Price (₹)</label>
-              <input type="number" step="0.1" value={perUnitPrice} onChange={(e) => setPerUnitPrice(Number(e.target.value))} />
+              <label>Per Unit Price (₹)<span className="req">*</span></label>
+              <input type="number" min={0} step="0.1" required value={perUnitPrice} onChange={(e) => setPerUnitPrice(Number(e.target.value))} />
             </div>
             <div className="field">
-              <label>MRP (₹)</label>
-              <input type="number" step="0.1" value={mrp} onChange={(e) => setMrp(Number(e.target.value))} />
+              <label>MRP (₹)<span className="req">*</span></label>
+              <input type="number" min={0} step="0.1" required value={mrp} onChange={(e) => setMrp(Number(e.target.value))} />
             </div>
             <div className="field">
-              <label>GST (%)</label>
-              <input type="number" step="0.5" value={gstPercent} onChange={(e) => setGstPercent(Number(e.target.value))} />
+              <label>GST (%)<span className="req">*</span></label>
+              <input type="number" min={0} max={28} step="0.5" required value={gstPercent} onChange={(e) => setGstPercent(Number(e.target.value))} />
             </div>
           </div>
           <div style={{ marginTop: 12, display: 'flex', gap: 8 }}>
-            <button type="submit" className="btn btn-sm btn-primary">Save Inventory Item</button>
-            <button type="button" className="btn btn-sm" onClick={() => setFormOpen(false)}>Cancel</button>
+            <button type="submit" className="btn btn-sm btn-primary">
+              {editingId ? 'Update Inventory Item' : 'Save Inventory Item'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                setEditingId(null);
+                setFormOpen(false);
+              }}
+            >
+              Cancel
+            </button>
           </div>
+          <div className="req-note">Fields marked with <span className="req">*</span> are required.</div>
         </form>
       )}
 
@@ -241,7 +485,7 @@ export const InventoryPage: React.FC = () => {
       )}
 
       <div className="filter-pills" style={{ marginBottom: 0 }}>
-        {(['ALL', 'Drugs', 'Surgicals', 'Lab Items', 'Equipment & Stationaries', 'Pads & Cards'] as const).map((cat) => (
+        {(['ALL', ...categoryNames] as const).map((cat) => (
           <button
             key={cat}
             className={`pill-btn ${categoryFilter === cat ? 'active' : ''}`}
@@ -317,12 +561,21 @@ export const InventoryPage: React.FC = () => {
                     <td>
                       <div style={{ display: 'flex', gap: 6 }}>
                         {canModify && (
-                          <button
-                            className="btn btn-sm"
-                            onClick={() => upsertInventoryItem({ ...item, stockQuantity: item.stockQuantity + 10 })}
-                          >
-                            +10
-                          </button>
+                          <>
+                            <button
+                              className="btn btn-sm"
+                              title="Edit item"
+                              onClick={() => startEdit(item)}
+                            >
+                              <Edit3 size={12} />
+                            </button>
+                            <button
+                              className="btn btn-sm"
+                              onClick={() => upsertInventoryItem({ ...item, stockQuantity: item.stockQuantity + 10 })}
+                            >
+                              +10
+                            </button>
+                          </>
                         )}
                         {canDel && (
                           <button className="btn btn-sm btn-danger" onClick={() => deleteInventoryItem(item.id)}>

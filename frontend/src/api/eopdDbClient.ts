@@ -1,5 +1,6 @@
 import {
   AlertDialogue,
+  AuditLogEntry,
   BillRecord,
   ClinicRegistration,
   EPrescription,
@@ -51,9 +52,15 @@ async function dbFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
       ...(options.headers || {}),
     },
   });
-  const data = await res.json();
+  const text = await res.text();
+  let data: Record<string, unknown> = {};
+  try {
+    data = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+  } catch {
+    throw new Error(res.ok ? 'Invalid server response' : `Upload/request failed (${res.status})`);
+  }
   if (!res.ok) {
-    throw new Error(data.error || `E-OPD DB API failed (${res.status})`);
+    throw new Error((typeof data.error === 'string' && data.error) || `E-OPD DB API failed (${res.status})`);
   }
   return data as T;
 }
@@ -96,6 +103,16 @@ export const eopdDb = {
     dbFetch<{ clinic: ClinicRegistration }>('/clinic', { method: 'PUT', body: JSON.stringify(clinic) }),
   upsertStaff: (member: StaffMember) =>
     dbFetch<{ staff: StaffMember[] }>('/staff', { method: 'POST', body: JSON.stringify(member) }),
+  provisionStaff: (staff: StaffMember, username: string, password: string) =>
+    dbFetch<{ staff: StaffMember[] }>('/staff/provision', {
+      method: 'POST',
+      body: JSON.stringify({ staff, username, password }),
+    }),
+  uploadCertificate: (fileName: string, dataUrl: string) =>
+    dbFetch<{ ok: boolean; fileName: string; url: string }>('/staff/upload-certificate', {
+      method: 'POST',
+      body: JSON.stringify({ fileName, dataUrl }),
+    }),
   upsertPatient: (patient: Patient) =>
     dbFetch<{ patients: Patient[] }>('/patients', { method: 'POST', body: JSON.stringify(patient) }),
   bulkPatients: (patients: Patient[]) =>
@@ -126,4 +143,13 @@ export const eopdDb = {
     dbFetch<{ alerts: AlertDialogue[] }>('/alerts', { method: 'POST', body: JSON.stringify(alert) }),
   ackAlert: (id: string) =>
     dbFetch<{ alerts: AlertDialogue[] }>(`/alerts/${encodeURIComponent(id)}/ack`, { method: 'POST' }),
+  getAuditLogs: (params?: { username?: string; role?: string; action?: string; limit?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.username) qs.set('username', params.username);
+    if (params?.role) qs.set('role', params.role);
+    if (params?.action) qs.set('action', params.action);
+    if (params?.limit) qs.set('limit', String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return dbFetch<{ auditLogs: AuditLogEntry[] }>(`/audit-logs${suffix}`);
+  },
 };

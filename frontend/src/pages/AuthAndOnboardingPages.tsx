@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { eopdDb } from '../api/eopdDbClient';
-import { Building2, CheckCircle2, ClipboardCheck, Database, KeyRound, LogIn, RefreshCw, ShieldCheck } from '../components/Icons';
+import { CheckCircle2, ClipboardCheck, Database, KeyRound, LogIn, RefreshCw, ShieldCheck } from '../components/Icons';
+import { PasswordInput } from '../components/PasswordInput';
 import { useEopd } from '../context/EopdContext';
 import { ROLE_META, canEdit } from '../data/rbac';
 import { ClinicRegistration } from '../types/eopd';
@@ -25,10 +26,10 @@ export const SystemStatusCard: React.FC = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
         <div>
           <h3 style={{ margin: 0, fontSize: 16, display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Database size={16} /> Clinical Database &amp; Auth Status
+            <Database size={16} /> System Status
           </h3>
           <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
-            Managed server-side via authenticated API session.
+            Active clinic session.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -81,6 +82,14 @@ export const SignupLoginPage: React.FC = () => {
     e.preventDefault();
     setMsg('');
     setSuccessMsg('');
+    if (resetPhone.replace(/[^0-9]/g, '').length < 7) {
+      setMsg('Please enter a valid registered phone number.');
+      return;
+    }
+    if (!resetUsername.trim() || newPassword.length < 4) {
+      setMsg('Username and a new password (min 4 characters) are required.');
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await eopdDb.auth.resetPassword(resetUsername.trim(), resetPhone.trim(), newPassword);
@@ -120,17 +129,17 @@ export const SignupLoginPage: React.FC = () => {
           <h2 style={{ margin: 0, fontSize: 21, fontWeight: 800 }}>
             {mode === 'login' ? 'Sign in to E-OPD' : 'Reset Staff Password'}
           </h2>
-          <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>
-            {mode === 'login'
-              ? 'Unified clinical portal for Admin, Doctors, Nurses, Lab & Pharmacy'
-              : 'Verify your username and registered phone number to set a new password'}
-          </p>
+          {mode === 'reset' && (
+            <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>
+              Verify your username and registered phone number to set a new password
+            </p>
+          )}
         </div>
 
         {mode === 'login' ? (
           <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div className="field">
-              <label>Username</label>
+              <label>Username<span className="req">*</span></label>
               <input
                 required
                 autoComplete="username"
@@ -141,9 +150,8 @@ export const SignupLoginPage: React.FC = () => {
             </div>
 
             <div className="field">
-              <label>Password</label>
-              <input
-                type="password"
+              <label>Password<span className="req">*</span></label>
+              <PasswordInput
                 required
                 autoComplete="current-password"
                 value={password}
@@ -178,11 +186,12 @@ export const SignupLoginPage: React.FC = () => {
                 Patient Portal →
               </button>
             </div>
+            <div className="req-note">Fields marked with <span className="req">*</span> are required.</div>
           </form>
         ) : (
           <form onSubmit={handleReset} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div className="field">
-              <label>Username</label>
+              <label>Username<span className="req">*</span></label>
               <input
                 required
                 value={resetUsername}
@@ -192,8 +201,9 @@ export const SignupLoginPage: React.FC = () => {
             </div>
 
             <div className="field">
-              <label>Registered Phone Number</label>
+              <label>Registered Phone Number<span className="req">*</span></label>
               <input
+                type="tel"
                 required
                 value={resetPhone}
                 onChange={(e) => setResetPhone(e.target.value)}
@@ -202,9 +212,8 @@ export const SignupLoginPage: React.FC = () => {
             </div>
 
             <div className="field">
-              <label>New Password (min 4 characters)</label>
-              <input
-                type="password"
+              <label>New Password (min 4 characters)<span className="req">*</span></label>
+              <PasswordInput
                 required
                 minLength={4}
                 value={newPassword}
@@ -238,38 +247,9 @@ export const SignupLoginPage: React.FC = () => {
             >
               ← Back to Sign In
             </button>
+            <div className="req-note">Fields marked with <span className="req">*</span> are required.</div>
           </form>
         )}
-      </div>
-
-      <div className="card" style={{ padding: 18 }}>
-        <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 10, color: 'var(--text-secondary)' }}>
-          New Clinic or Staff Onboarding
-        </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="btn btn-sm flow-badge-FORMS"
-            onClick={() => navigate('Clinic_Registration_Form')}
-          >
-            <Building2 size={13} /> Clinic Registration
-          </button>
-          <button type="button" className="btn btn-sm flow-badge-DOCTOR" onClick={() => navigate('Doctor_Signup_page')}>
-            Doctor Signup
-          </button>
-          <button type="button" className="btn btn-sm flow-badge-NURSE" onClick={() => navigate('Nurse/Staff_Signup_page')}>
-            Nurse Signup
-          </button>
-          <button type="button" className="btn btn-sm flow-badge-LAB_TECH" onClick={() => navigate('Lab_Technician_Signup_page')}>
-            Lab Tech Signup
-          </button>
-          <button type="button" className="btn btn-sm flow-badge-PHARMACIST" onClick={() => navigate('Pharmacist_Signup_page')}>
-            Pharmacist Signup
-          </button>
-          <button type="button" className="btn btn-sm btn-primary" onClick={() => navigate('Patient_Login_Page')}>
-            Patient Portal Login →
-          </button>
-        </div>
       </div>
     </div>
   );
@@ -310,15 +290,15 @@ export const ClinicRegistrationPage: React.FC = () => {
             </select>
           </div>
           <div className="field">
-            <label>Owner / Applicant Name</label>
+            <label>Owner / Applicant Name<span className="req">*</span></label>
             <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           </div>
           <div className="field">
-            <label>Establishment Name</label>
+            <label>Establishment Name<span className="req">*</span></label>
             <input required value={form.establishmentName} onChange={(e) => setForm({ ...form, establishmentName: e.target.value })} />
           </div>
           <div className="field">
-            <label>Establishment Registration Number</label>
+            <label>Establishment Registration Number<span className="req">*</span></label>
             <input required value={form.establishmentRegNumber} onChange={(e) => setForm({ ...form, establishmentRegNumber: e.target.value })} />
           </div>
           <div className="field">
@@ -463,6 +443,7 @@ export const ClinicRegistrationPage: React.FC = () => {
             </button>
           )}
         </div>
+        <div className="req-note">Fields marked with <span className="req">*</span> are required.</div>
       </form>
     </div>
   );
@@ -471,6 +452,7 @@ export const ClinicRegistrationPage: React.FC = () => {
 export const ApprovalPendingPage: React.FC = () => {
   const { loggedInUser, currentRole, clinic, staff, approveClinic, verifyAndCreateCredentials, signStaffConsent, navigate } = useEopd();
   const [usernames, setUsernames] = useState<Record<string, string>>({});
+  const [passwords, setPasswords] = useState<Record<string, string>>({});
   const [consentTargetId, setConsentTargetId] = useState<string | null>(null);
   const [consentAgreed, setConsentAgreed] = useState(false);
   const isAdminSession = Boolean(loggedInUser && currentRole === 'ADMIN');
@@ -510,7 +492,7 @@ export const ApprovalPendingPage: React.FC = () => {
       <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <strong style={{ fontSize: 15 }}>Team Verification & Individual Consent Tracker</strong>
-          <span className="badge flow-badge-FORMS">TASK: Create CONSENT form</span>
+          <span className="badge flow-badge-FORMS">Consent &amp; Credentials</span>
         </div>
 
         <div style={{ overflowX: 'auto' }}>
@@ -552,22 +534,30 @@ export const ApprovalPendingPage: React.FC = () => {
                     ) : (
                       <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                         <input
-                          style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 12, width: 130 }}
+                          style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 12, width: 120 }}
                           placeholder="username"
                           value={usernames[m.id] ?? m.name.toLowerCase().replace(/[^a-z]+/g, '.')}
                           onChange={(e) => setUsernames({ ...usernames, [m.id]: e.target.value })}
                         />
+                        <PasswordInput
+                          style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 12, width: 130 }}
+                          placeholder="password"
+                          value={passwords[m.id] || ''}
+                          onChange={(e) => setPasswords({ ...passwords, [m.id]: e.target.value })}
+                        />
                         <button
                           className="btn btn-sm btn-primary"
-                          disabled={!isAdminSession}
+                          disabled={!isAdminSession || (passwords[m.id] || '').length < 4}
+                          title={!isAdminSession ? 'Admin login required' : 'Enter a password (min 4 chars) to create login'}
                           onClick={() =>
                             verifyAndCreateCredentials(
                               m.id,
-                              usernames[m.id] || m.name.toLowerCase().replace(/[^a-z]+/g, '.')
+                              usernames[m.id] || m.name.toLowerCase().replace(/[^a-z]+/g, '.'),
+                              passwords[m.id]
                             )
                           }
                         >
-                          <KeyRound size={12} /> Verify & Share
+                          <KeyRound size={12} /> Verify &amp; Issue Login
                         </button>
                       </div>
                     )}
@@ -638,7 +628,13 @@ export const ApprovalPendingPage: React.FC = () => {
 };
 
 export const ClinicProfilePage: React.FC = () => {
-  const { clinic, navigate } = useEopd();
+  const { clinic, staff } = useEopd();
+  const doctors = staff.filter((s) => s.role === 'DOCTOR');
+  const nurseCount = staff.filter((s) => s.role === 'NURSE').length;
+  const labCount = staff.filter((s) => s.role === 'LAB_TECH').length;
+  const pharmCount = staff.filter((s) => s.role === 'PHARMACIST').length;
+  const doctorNames = doctors.length > 0 ? doctors.map((d) => d.name) : (clinic.doctorNames || []).filter(Boolean);
+
   return (
     <div className="card">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
@@ -648,9 +644,6 @@ export const ClinicProfilePage: React.FC = () => {
             {clinic.registrationType} · Owner: {clinic.name} · Reg No: {clinic.establishmentRegNumber}
           </p>
         </div>
-        <button className="btn btn-sm btn-primary" onClick={() => navigate('Clinic_Registration_Form')}>
-          Edit Clinic Details
-        </button>
       </div>
       <div className="kpi-grid">
         <div className="kpi-card">
@@ -667,13 +660,13 @@ export const ClinicProfilePage: React.FC = () => {
         </div>
         <div className="kpi-card">
           <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Staff Allocation</span>
-          <strong>{clinic.doctorCount} Doctors</strong>
+          <strong>{doctors.length || clinic.doctorCount || 0} Doctors</strong>
           <span style={{ fontSize: 12 }}>
-            {clinic.staffCounts.nurses} Nurses · {clinic.staffCounts.labTechs} Lab · {clinic.staffCounts.pharmacists} Pharm
+            {nurseCount || clinic.staffCounts?.nurses || 0} Nurses · {labCount || clinic.staffCounts?.labTechs || 0} Lab · {pharmCount || clinic.staffCounts?.pharmacists || 0} Pharm
           </span>
-          {clinic.doctorNames && clinic.doctorNames.filter(Boolean).length > 0 && (
+          {doctorNames.length > 0 && (
             <span style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
-              Doctors: {clinic.doctorNames.filter(Boolean).join(', ')}
+              Doctors: {doctorNames.join(', ')}
             </span>
           )}
         </div>
@@ -709,10 +702,10 @@ export const SettingsPage: React.FC = () => {
 
         <div style={{ paddingTop: 10, borderTop: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-            Refresh all E-OPD records directly from the live MariaDB backend.
+            Refresh clinic records.
           </span>
           <button className="btn btn-sm btn-primary" onClick={resetDemoData}>
-            <RefreshCw size={13} /> Reload from DB
+            <RefreshCw size={13} /> Refresh
           </button>
         </div>
       </div>
