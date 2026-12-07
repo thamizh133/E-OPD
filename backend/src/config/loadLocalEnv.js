@@ -3,10 +3,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const localEnvPath = path.resolve(__dirname, '../../.env.local');
+const rootEnvPath = path.resolve(__dirname, '../../../.env');
 
-if (fs.existsSync(localEnvPath)) {
-  const lines = fs.readFileSync(localEnvPath, 'utf8').split(/\r?\n/);
+if (fs.existsSync(rootEnvPath)) {
+  const lines = fs.readFileSync(rootEnvPath, 'utf8').split(/\r?\n/);
   for (const rawLine of lines) {
     const line = rawLine.trim();
     if (!line || line.startsWith('#')) continue;
