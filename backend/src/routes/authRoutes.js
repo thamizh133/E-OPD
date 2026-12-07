@@ -24,30 +24,81 @@ router.get('/health', async (_req, res) => {
   }
 });
 
+function normalizePhone(val) {
+  return String(val || '').replace(/[^0-9]/g, '');
+}
+
+function phonesMatch(a, b) {
+  const pa = normalizePhone(a);
+  const pb = normalizePhone(b);
+  if (!pa || !pb) return false;
+  if (pa === pb) return true;
+  if (pa.length >= 10 && pb.length >= 10) {
+    return pa.slice(-10) === pb.slice(-10);
+  }
+  return false;
+}
+
 router.post('/auth/login', async (req, res) => {
   try {
-    const { username, password } = req.body || {};
-    const uname = String(username || '').trim().toLowerCase();
-    if (!uname || !password) {
-      return res.status(400).json({ error: 'Username and password are required' });
+    const { phoneNumber, username, password } = req.body || {};
+    const rawLogin = String(phoneNumber || username || '').trim();
+    const phone = normalizePhone(rawLogin);
+    const unameFallback = rawLogin.toLowerCase();
+    if ((!phone && !unameFallback) || !password) {
+      return res.status(400).json({ error: 'Phone number and password are required' });
     }
 
-    const [rows] = await pool.query(
-      'SELECT username, role, name, password_hash, active FROM eopd_staff_auth WHERE LOWER(username) = ? LIMIT 1',
-      [uname]
-    );
-    if (rows.length === 0 || !rows[0].active || !verifyPassword(String(password), rows[0].password_hash)) {
-      req.auditActor = { username: uname, role: 'STAFF' };
-      req.auditAction = 'LOGIN_FAILED';
-      return res.status(401).json({ error: 'Invalid username or password' });
+    let rows = [];
+    if (phone.length >= 7) {
+      const [directRows] = await pool.query(
+        'SELECT username, role, name, password_hash, active FROM eopd_staff_auth WHERE username = ? LIMIT 1',
+        [phone]
+      );
+      rows = directRows;
     }
 
     const staff = await fetchAll('eopd_staff');
-    const matched = staff.find((s) => s.loginUsername && s.loginUsername.toLowerCase() === uname);
+    let matched = staff.find(
+      (s) =>
+        (phone.length >= 7 && phonesMatch(s.phoneNumber, phone)) ||
+        (s.loginUsername && s.loginUsername.toLowerCase() === (phone || unameFallback))
+    );
+
+    if (rows.length === 0 && matched?.loginUsername) {
+      const [staffRows] = await pool.query(
+        'SELECT username, role, name, password_hash, active FROM eopd_staff_auth WHERE LOWER(username) = ? LIMIT 1',
+        [String(matched.loginUsername).toLowerCase()]
+      );
+      rows = staffRows;
+    }
+
+    if (rows.length === 0 && phone.length >= 7) {
+      const clinics = await fetchAll('eopd_clinics');
+      if (clinics[0] && phonesMatch(clinics[0].contactNumber, phone)) {
+        const [adminRows] = await pool.query(
+          "SELECT username, role, name, password_hash, active FROM eopd_staff_auth WHERE LOWER(username) = 'admin' LIMIT 1"
+        );
+        rows = adminRows;
+      }
+    }
+
+    if (rows.length === 0 || !rows[0].active || !verifyPassword(String(password), rows[0].password_hash)) {
+      req.auditActor = { username: phone || unameFallback, role: 'STAFF' };
+      req.auditAction = 'LOGIN_FAILED';
+      return res.status(401).json({ error: 'Invalid phone number or password' });
+    }
+
+    if (!matched) {
+      matched = staff.find(
+        (s) => s.loginUsername && s.loginUsername.toLowerCase() === String(rows[0].username).toLowerCase()
+      );
+    }
     const user = {
-      userSub: uname,
-      username: uname,
-      name: matched?.name || rows[0].name || uname,
+      userSub: rows[0].username,
+      username: rows[0].username,
+      phoneNumber: matched?.phoneNumber || phone || rows[0].username,
+      name: matched?.name || rows[0].name || rows[0].username,
       role: matched?.role || rows[0].role,
     };
 
@@ -67,40 +118,67 @@ router.post('/auth/login', async (req, res) => {
 
 router.post('/auth/reset-password', async (req, res) => {
   try {
-    const { username, phoneNumber, newPassword } = req.body || {};
-    const uname = String(username || '').trim().toLowerCase();
-    const phone = String(phoneNumber || '').replace(/[^0-9]/g, '');
+    const { phoneNumber, fullName, username, newPassword } = req.body || {};
+    const phone = normalizePhone(phoneNumber);
+    const nameInput = String(fullName || '').trim().toLowerCase();
+    const unameInput = String(username || '').trim().toLowerCase();
     const nextPw = String(newPassword || '');
 
-    if (!uname || !phone || nextPw.length < 4) {
-      return res.status(400).json({ error: 'Username, registered phone number, and new password (min 4 chars) are required.' });
+    if (phone.length < 7 || (!nameInput && !unameInput) || nextPw.length < 4) {
+      return res.status(400).json({
+        error: 'Registered phone number, full name, and new password (min 4 chars) are required.',
+      });
     }
 
+    const staff = await fetchAll('eopd_staff');
+    const member = staff.find((s) => phonesMatch(s.phoneNumber, phone));
+
+    let targetAuthUsername = '';
     let verified = false;
-    if (uname === 'admin') {
-      const clinics = await fetchAll('eopd_clinics');
-      const clinicPhone = String(clinics[0]?.contactNumber || '').replace(/[^0-9]/g, '');
-      verified = Boolean(clinicPhone && (clinicPhone === phone || clinicPhone.endsWith(phone) || phone.endsWith(clinicPhone)));
+    if (member) {
+      const nameMatches = nameInput && String(member.name || '').trim().toLowerCase() === nameInput;
+      const unameMatches = unameInput && String(member.loginUsername || '').trim().toLowerCase() === unameInput;
+      if (nameMatches || unameMatches) {
+        verified = true;
+        targetAuthUsername = String(member.loginUsername || phone).trim().toLowerCase();
+      }
     } else {
-      const staff = await fetchAll('eopd_staff');
-      const member = staff.find((s) => s.loginUsername && s.loginUsername.toLowerCase() === uname);
-      if (member) {
-        const memberPhone = String(member.phoneNumber || '').replace(/[^0-9]/g, '');
-        verified = Boolean(memberPhone && (memberPhone === phone || memberPhone.endsWith(phone) || phone.endsWith(memberPhone)));
+      const clinics = await fetchAll('eopd_clinics');
+      const clinic = clinics[0];
+      if (clinic && phonesMatch(clinic.contactNumber, phone)) {
+        const clinicNameMatches =
+          nameInput &&
+          (String(clinic.name || '').trim().toLowerCase() === nameInput || nameInput === 'clinic admin');
+        if (clinicNameMatches || unameInput === 'admin') {
+          verified = true;
+          targetAuthUsername = 'admin';
+        }
       }
     }
 
     if (!verified) {
-      return res.status(401).json({ error: 'Username and registered phone number do not match our records.' });
+      return res.status(401).json({ error: 'Phone number and full name do not match our records.' });
     }
 
-    const [uRows] = await pool.query('SELECT username FROM eopd_staff_auth WHERE LOWER(username) = ? AND active = 1 LIMIT 1', [uname]);
+    let [uRows] = await pool.query(
+      'SELECT username FROM eopd_staff_auth WHERE LOWER(username) = ? AND active = 1 LIMIT 1',
+      [targetAuthUsername]
+    );
+    if (uRows.length === 0 && targetAuthUsername !== phone) {
+      [uRows] = await pool.query(
+        'SELECT username FROM eopd_staff_auth WHERE LOWER(username) = ? AND active = 1 LIMIT 1',
+        [phone]
+      );
+    }
     if (uRows.length === 0) {
-      return res.status(404).json({ error: 'Active login account not found for this username.' });
+      return res.status(404).json({ error: 'Active login account not found for this phone number.' });
     }
 
-    await pool.query('UPDATE eopd_staff_auth SET password_hash = ? WHERE username = ?', [hashPassword(nextPw), uRows[0].username]);
-    req.auditActor = { username: uname, role: uname === 'admin' ? 'ADMIN' : 'STAFF' };
+    await pool.query('UPDATE eopd_staff_auth SET password_hash = ? WHERE username = ?', [
+      hashPassword(nextPw),
+      uRows[0].username,
+    ]);
+    req.auditActor = { username: uRows[0].username, role: member?.role || 'ADMIN' };
     req.auditAction = 'PASSWORD_RESET';
     return res.json({ ok: true, message: 'Password updated successfully. You can now sign in with your new password.' });
   } catch (err) {

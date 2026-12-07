@@ -407,7 +407,6 @@ export const StaffSignupPage: React.FC<StaffRolePageProps> = ({ targetRole, prof
   const [degreeCertUrl, setDegreeCertUrl] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [loginUsername, setLoginUsername] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [regNo, setRegNo] = useState('');
   const [timings, setTimings] = useState('09:00 AM - 05:00 PM');
@@ -427,7 +426,8 @@ export const StaffSignupPage: React.FC<StaffRolePageProps> = ({ targetRole, prof
       setFormErr('Name and Education / Degree are required.');
       return;
     }
-    if (phone.replace(/[^0-9]/g, '').length < 7) {
+    const phoneKey = phone.replace(/[^0-9]/g, '');
+    if (phoneKey.length < 7) {
       setFormErr('Please enter a valid phone number.');
       return;
     }
@@ -439,8 +439,8 @@ export const StaffSignupPage: React.FC<StaffRolePageProps> = ({ targetRole, prof
       setFormErr('Sex is required.');
       return;
     }
-    if (loginUsername.trim().length < 3 || loginPassword.length < 4) {
-      setFormErr('Login username (min 3 chars) and password (min 4 chars) are required.');
+    if (loginPassword.length < 4) {
+      setFormErr('Login password (min 4 chars) is required.');
       return;
     }
     const member: StaffMember = {
@@ -454,7 +454,7 @@ export const StaffSignupPage: React.FC<StaffRolePageProps> = ({ targetRole, prof
       degreeCertificateUrl: degreeCertUrl || undefined,
       phoneNumber: phone.trim(),
       ...(email.trim() ? { email: email.trim() } : {}),
-      loginUsername: loginUsername.trim().toLowerCase(),
+      loginUsername: phoneKey,
       ...(isDoctor
         ? {
           registrationNumber: regNo,
@@ -474,7 +474,7 @@ export const StaffSignupPage: React.FC<StaffRolePageProps> = ({ targetRole, prof
     };
     setSubmitting(true);
     try {
-      await provisionStaff(member, loginUsername.trim().toLowerCase(), loginPassword);
+      await provisionStaff(member, phoneKey, loginPassword);
       navigate(profilePage);
     } catch (err) {
       setFormErr(err instanceof Error ? err.message : 'Failed to register staff.');
@@ -607,16 +607,6 @@ export const StaffSignupPage: React.FC<StaffRolePageProps> = ({ targetRole, prof
             </>
           )}
           <div className="field">
-            <label>Login Username<span className="req">*</span></label>
-            <input
-              required
-              minLength={3}
-              value={loginUsername}
-              onChange={(e) => setLoginUsername(e.target.value)}
-              placeholder={`e.g. ${targetRole.toLowerCase().slice(0, 4)}.name`}
-            />
-          </div>
-          <div className="field">
             <label>Login Password<span className="req">*</span></label>
             <PasswordInput
               required
@@ -686,7 +676,7 @@ export const StaffProfilePage: React.FC<{
                 <th>Name & Contact</th>
                 <th>Age / Sex</th>
                 <th>Degree & Certificate</th>
-                <th>{targetRole === 'DOCTOR' ? 'Reg No. / Timings / E-Rx' : targetRole === 'ADMIN' ? 'Username' : 'Experience & Certificate'}</th>
+                <th>{targetRole === 'DOCTOR' ? 'Reg No. / Timings / E-Rx' : targetRole === 'ADMIN' ? 'Login Phone' : 'Experience & Certificate'}</th>
                 <th>Status</th>
                 <th>Action</th>
               </tr>
@@ -732,7 +722,7 @@ export const StaffProfilePage: React.FC<{
                       </div>
                     ) : targetRole === 'ADMIN' ? (
                       <div style={{ fontSize: 12.5, fontFamily: 'monospace' }}>
-                        {m.loginUsername || '-'}
+                        {m.phoneNumber || m.loginUsername || '-'}
                       </div>
                     ) : (
                       <div style={{ fontSize: 12.5 }}>
@@ -773,7 +763,8 @@ export const StaffProfilePage: React.FC<{
                       )}
                       {canDel &&
                         (!m.loginUsername ||
-                          m.loginUsername.toLowerCase() !== loggedInUser?.username?.toLowerCase()) && (
+                          m.loginUsername.toLowerCase() !== loggedInUser?.username?.toLowerCase()) &&
+                        m.phoneNumber.replace(/[^0-9]/g, '') !== loggedInUser?.username?.toLowerCase() && (
                           <button
                             className="btn btn-sm btn-danger"
                             title="Delete user"

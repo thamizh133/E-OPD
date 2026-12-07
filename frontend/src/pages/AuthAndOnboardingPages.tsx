@@ -51,9 +51,9 @@ export const SystemStatusCard: React.FC = () => {
 export const SignupLoginPage: React.FC = () => {
   const { loginWithJwt, navigate } = useEopd();
   const [mode, setMode] = useState<'login' | 'reset'>('login');
-  const [username, setUsername] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
   const [password, setPassword] = useState('');
-  const [resetUsername, setResetUsername] = useState('');
+  const [resetFullName, setResetFullName] = useState('');
   const [resetPhone, setResetPhone] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -64,15 +64,15 @@ export const SignupLoginPage: React.FC = () => {
     e.preventDefault();
     setMsg('');
     setSuccessMsg('');
-    if (!username.trim() || !password) {
-      setMsg('Please enter your username and password.');
+    if (phoneNumber.replace(/[^0-9]/g, '').length < 7 || !password) {
+      setMsg('Please enter a valid phone number and password.');
       return;
     }
     setSubmitting(true);
     try {
-      await loginWithJwt(username.trim(), password);
+      await loginWithJwt(phoneNumber.trim(), password);
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : 'Invalid username or password.');
+      setMsg(err instanceof Error ? err.message : 'Invalid phone number or password.');
     } finally {
       setSubmitting(false);
     }
@@ -86,16 +86,17 @@ export const SignupLoginPage: React.FC = () => {
       setMsg('Please enter a valid registered phone number.');
       return;
     }
-    if (!resetUsername.trim() || newPassword.length < 4) {
-      setMsg('Username and a new password (min 4 characters) are required.');
+    if (!resetFullName.trim() || newPassword.length < 4) {
+      setMsg('Full name and a new password (min 4 characters) are required.');
       return;
     }
     setSubmitting(true);
     try {
-      const res = await eopdDb.auth.resetPassword(resetUsername.trim(), resetPhone.trim(), newPassword);
+      const res = await eopdDb.auth.resetPassword(resetPhone.trim(), resetFullName.trim(), newPassword);
       setSuccessMsg(res.message);
-      setUsername(resetUsername.trim());
+      setPhoneNumber(resetPhone.trim());
       setPassword('');
+      setResetFullName('');
       setResetPhone('');
       setNewPassword('');
     } catch (err) {
@@ -131,7 +132,7 @@ export const SignupLoginPage: React.FC = () => {
           </h2>
           {mode === 'reset' && (
             <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>
-              Verify your username and registered phone number to set a new password
+              Verify your registered phone number and full name to set a new password
             </p>
           )}
         </div>
@@ -139,13 +140,14 @@ export const SignupLoginPage: React.FC = () => {
         {mode === 'login' ? (
           <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div className="field">
-              <label>Username<span className="req">*</span></label>
+              <label>Phone Number<span className="req">*</span></label>
               <input
+                type="tel"
                 required
-                autoComplete="username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="Enter your username"
+                autoComplete="tel"
+                value={phoneNumber}
+                onChange={(e) => setPhoneNumber(e.target.value)}
+                placeholder="Enter your registered phone number"
               />
             </div>
 
@@ -191,16 +193,6 @@ export const SignupLoginPage: React.FC = () => {
         ) : (
           <form onSubmit={handleReset} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div className="field">
-              <label>Username<span className="req">*</span></label>
-              <input
-                required
-                value={resetUsername}
-                onChange={(e) => setResetUsername(e.target.value)}
-                placeholder="e.g. dr.arjun, nurse.ananya, admin"
-              />
-            </div>
-
-            <div className="field">
               <label>Registered Phone Number<span className="req">*</span></label>
               <input
                 type="tel"
@@ -208,6 +200,16 @@ export const SignupLoginPage: React.FC = () => {
                 value={resetPhone}
                 onChange={(e) => setResetPhone(e.target.value)}
                 placeholder="10-digit registered mobile number"
+              />
+            </div>
+
+            <div className="field">
+              <label>Full Name<span className="req">*</span></label>
+              <input
+                required
+                value={resetFullName}
+                onChange={(e) => setResetFullName(e.target.value)}
+                placeholder="Enter your registered full name"
               />
             </div>
 
@@ -529,16 +531,13 @@ export const ApprovalPendingPage: React.FC = () => {
                         <span className="badge flow-badge-DOCTOR">
                           <ShieldCheck size={11} /> Verified & Shared
                         </span>
-                        <span style={{ fontSize: 12, fontFamily: 'monospace' }}>User: {m.loginUsername}</span>
+                        <span style={{ fontSize: 12, fontFamily: 'monospace' }}>Login: {m.phoneNumber || m.loginUsername}</span>
                       </div>
                     ) : (
                       <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                        <input
-                          style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 12, width: 120 }}
-                          placeholder="username"
-                          value={usernames[m.id] ?? m.name.toLowerCase().replace(/[^a-z]+/g, '.')}
-                          onChange={(e) => setUsernames({ ...usernames, [m.id]: e.target.value })}
-                        />
+                        <span style={{ fontSize: 12, fontFamily: 'monospace', color: 'var(--text-secondary)' }}>
+                          {m.phoneNumber}
+                        </span>
                         <PasswordInput
                           style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 12, width: 130 }}
                           placeholder="password"
@@ -552,7 +551,7 @@ export const ApprovalPendingPage: React.FC = () => {
                           onClick={() =>
                             verifyAndCreateCredentials(
                               m.id,
-                              usernames[m.id] || m.name.toLowerCase().replace(/[^a-z]+/g, '.'),
+                              m.phoneNumber.replace(/[^0-9]/g, '') || usernames[m.id] || m.id,
                               passwords[m.id]
                             )
                           }
@@ -595,7 +594,7 @@ export const ApprovalPendingPage: React.FC = () => {
           <div style={{ fontSize: 13, lineHeight: 1.6, background: 'var(--bg-muted)', padding: 12, borderRadius: 8, marginBottom: 12 }}>
             <div><strong>Establishment:</strong> {clinic.establishmentName} ({clinic.establishmentRegNumber || 'Pending Reg'})</div>
             <div><strong>Team Member:</strong> {consentMember.name} · Role: <b>{ROLE_META[consentMember.role].label}</b> · Degree: {consentMember.degree}</div>
-            <div><strong>Login Username:</strong> {consentMember.loginUsername || 'Pending Admin issuance'}</div>
+            <div><strong>Login Phone:</strong> {consentMember.phoneNumber || consentMember.loginUsername || 'Pending Admin issuance'}</div>
             <p style={{ margin: '8px 0 0' }}>
               I hereby confirm that my submitted degree/registration/experience details are accurate, and I consent to operate under{' '}
               <b>{clinic.establishmentName}</b>&apos;s E-OPD clinical workflow, role-based access controls, and patient data privacy standards.

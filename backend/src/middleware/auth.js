@@ -17,19 +17,35 @@ export function auditAndLogMiddleware(req, res, next) {
       const entityId = String(
         req.auditEntityId || req.body?.mrn || req.body?.saleId || req.body?.id || req.body?.staff?.id || req.params?.id || '-'
       );
-      void pool
-        .query(
-          'INSERT INTO eopd_audit_logs (actor_username, actor_role, action, entity_type, entity_id, ip_address) VALUES (?, ?, ?, ?, ?, ?)',
-          [
-            String(actor.username || 'unknown').slice(0, 128),
-            String(actor.role || 'UNKNOWN').slice(0, 32),
-            String(req.auditAction || req.method).slice(0, 64),
-            req.originalUrl.split('?')[0].slice(0, 64),
-            entityId.slice(0, 128),
-            String(req.ip || '').slice(0, 64),
-          ]
-        )
-        .catch(() => {});
+      if (actor.role === 'DEV_ADMIN') {
+        void pool
+          .query(
+            'INSERT INTO eopd_dev_audit_logs (actor_username, action, entity_type, entity_id, details, ip_address) VALUES (?, ?, ?, ?, ?, ?)',
+            [
+              String(actor.username || 'devadmin').slice(0, 128),
+              String(req.auditAction || req.method).slice(0, 64),
+              req.originalUrl.split('?')[0].slice(0, 64),
+              entityId.slice(0, 128),
+              String(req.auditDetails || '').slice(0, 255),
+              String(req.ip || '').slice(0, 64),
+            ]
+          )
+          .catch(() => {});
+      } else {
+        void pool
+          .query(
+            'INSERT INTO eopd_audit_logs (actor_username, actor_role, action, entity_type, entity_id, ip_address) VALUES (?, ?, ?, ?, ?, ?)',
+            [
+              String(actor.username || 'unknown').slice(0, 128),
+              String(actor.role || 'UNKNOWN').slice(0, 32),
+              String(req.auditAction || req.method).slice(0, 64),
+              req.originalUrl.split('?')[0].slice(0, 64),
+              entityId.slice(0, 128),
+              String(req.ip || '').slice(0, 64),
+            ]
+          )
+          .catch(() => {});
+      }
     }
   });
   next();

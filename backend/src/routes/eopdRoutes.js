@@ -100,12 +100,17 @@ router.delete('/staff/:id', requireAuth, requirePerm('staff_profiles', 'delete')
     }
     const member = parseJsonCol(rows[0].data);
     const uname = String(member?.loginUsername || '').trim().toLowerCase();
-    if (uname && uname === String(req.auth?.user?.username || '').toLowerCase()) {
+    const phoneKey = String(member?.phoneNumber || '').replace(/[^0-9]/g, '');
+    const actorUname = String(req.auth?.user?.username || '').toLowerCase();
+    if ((uname && uname === actorUname) || (phoneKey && phoneKey === actorUname)) {
       return res.status(400).json({ error: 'You cannot delete your own currently logged-in account.' });
     }
     await pool.query('DELETE FROM eopd_staff WHERE id = ?', [req.params.id]);
     if (uname) {
       await pool.query('DELETE FROM eopd_staff_auth WHERE LOWER(username) = ?', [uname]);
+    }
+    if (phoneKey && phoneKey !== uname) {
+      await pool.query('DELETE FROM eopd_staff_auth WHERE LOWER(username) = ?', [phoneKey]);
     }
     return res.json({ staff: await fetchAll('eopd_staff') });
   } catch (err) {
@@ -120,10 +125,11 @@ router.post('/staff/provision', requireAuth, async (req, res) => {
   }
   try {
     const { staff, username, password } = req.body || {};
-    const uname = String(username || staff?.loginUsername || '').trim().toLowerCase();
+    const phoneKey = String(staff?.phoneNumber || '').replace(/[^0-9]/g, '');
+    const uname = phoneKey || String(username || staff?.loginUsername || '').trim().toLowerCase();
     const pw = String(password || '');
-    if (!staff?.id || !staff?.role || !staff?.name || !uname || pw.length < 4) {
-      return res.status(400).json({ error: 'Staff profile, login username, and password (min 4 chars) are required.' });
+    if (!staff?.id || !staff?.role || !staff?.name || phoneKey.length < 7 || pw.length < 4) {
+      return res.status(400).json({ error: 'Staff profile, valid phone number, and password (min 4 chars) are required.' });
     }
     await provisionStaffAuthUser({
       username: uname,

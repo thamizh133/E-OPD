@@ -94,3 +94,29 @@ CREATE TABLE IF NOT EXISTS eopd_audit_logs (
   ip_address VARCHAR(64) DEFAULT '',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS eopd_dev_audit_logs (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  actor_username VARCHAR(128) NOT NULL,
+  action VARCHAR(64) NOT NULL,
+  entity_type VARCHAR(64) NOT NULL,
+  entity_id VARCHAR(128) NOT NULL,
+  details VARCHAR(255) DEFAULT '',
+  ip_address VARCHAR(64) DEFAULT '',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS eopd_dev_admins (
+  id VARCHAR(64) PRIMARY KEY,
+  phone_number VARCHAR(32) NOT NULL,
+  name VARCHAR(128) NOT NULL,
+  age INT DEFAULT 30,
+  sex VARCHAR(16) DEFAULT 'Male',
+  degree VARCHAR(128) DEFAULT 'System Administrator',
+  email VARCHAR(128) DEFAULT '',
+  password_hash VARCHAR(255) NOT NULL,
+  active TINYINT(1) DEFAULT 1,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uniq_dev_admin_phone (phone_number)
+);

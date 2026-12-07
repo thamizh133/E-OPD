@@ -67,16 +67,16 @@ async function dbFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
 
 export const eopdDb = {
   auth: {
-    login: (username: string, password: string) =>
+    login: (phoneNumber: string, password: string) =>
       dbFetch<{ user: JwtUserSession; jwt: JwtMeta }>('/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ phoneNumber, password }),
       }),
     me: () => dbFetch<{ user: JwtUserSession; jwt: JwtMeta }>('/auth/me'),
-    resetPassword: (username: string, phoneNumber: string, newPassword: string) =>
+    resetPassword: (phoneNumber: string, fullName: string, newPassword: string) =>
       dbFetch<{ ok: boolean; message: string }>('/auth/reset-password', {
         method: 'POST',
-        body: JSON.stringify({ username, phoneNumber, newPassword }),
+        body: JSON.stringify({ phoneNumber, fullName, newPassword }),
       }),
     logout: () => dbFetch<{ ok: boolean }>('/auth/logout', { method: 'POST' }),
     authorizeUrl: `${API_BASE}/auth/authorize`,

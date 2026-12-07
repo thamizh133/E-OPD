@@ -25,7 +25,7 @@ export const PatientLoginPage: React.FC = () => {
     e.preventDefault();
     setErrMsg('');
     if (!userId.trim() || !password) {
-      setErrMsg('Please enter your Phone Number (User ID) and Password.');
+      setErrMsg('Please enter your Phone Number and Password.');
       return;
     }
     if (userId.replace(/[^0-9]/g, '').length < 7) {
@@ -103,13 +103,14 @@ export const PatientLoginPage: React.FC = () => {
         {mode === 'login' ? (
           <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div className="field">
-              <label>User ID (Phone Number)<span className="req">*</span></label>
+              <label>Phone Number<span className="req">*</span></label>
               <input
                 type="tel"
                 required
+                autoComplete="tel"
                 value={userId}
                 onChange={(e) => setUserId(e.target.value)}
-                placeholder="e.g. 9900112201"
+                placeholder="Enter your registered phone number"
               />
             </div>
             <div className="field">
