@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { eopdDb } from '../api/eopdDbClient';
-import { CheckCircle2, ClipboardCheck, Database, KeyRound, LogIn, RefreshCw, ShieldCheck } from '../components/Icons';
+import { CheckCircle2, ClipboardCheck, Database, Edit3, KeyRound, LogIn, RefreshCw, ShieldCheck } from '../components/Icons';
+import { CenterModal } from '../components/CenterModal';
+import { useConfirm } from '../components/ConfirmDialog';
 import { PasswordInput } from '../components/PasswordInput';
 import { useEopd } from '../context/EopdContext';
 import { ROLE_META, canEdit } from '../data/rbac';
@@ -453,7 +455,6 @@ export const ClinicRegistrationPage: React.FC = () => {
 
 export const ApprovalPendingPage: React.FC = () => {
   const { loggedInUser, currentRole, clinic, staff, approveClinic, verifyAndCreateCredentials, signStaffConsent, navigate } = useEopd();
-  const [usernames, setUsernames] = useState<Record<string, string>>({});
   const [passwords, setPasswords] = useState<Record<string, string>>({});
   const [consentTargetId, setConsentTargetId] = useState<string | null>(null);
   const [consentAgreed, setConsentAgreed] = useState(false);
@@ -551,7 +552,7 @@ export const ApprovalPendingPage: React.FC = () => {
                           onClick={() =>
                             verifyAndCreateCredentials(
                               m.id,
-                              m.phoneNumber.replace(/[^0-9]/g, '') || usernames[m.id] || m.id,
+                              m.phoneNumber.replace(/[^0-9]/g, '') || m.id,
                               passwords[m.id]
                             )
                           }
@@ -627,7 +628,10 @@ export const ApprovalPendingPage: React.FC = () => {
 };
 
 export const ClinicProfilePage: React.FC = () => {
-  const { clinic, staff } = useEopd();
+  const { currentRole, clinic, staff, saveClinic } = useEopd();
+  const canEditClinic = canEdit(currentRole, 'clinic');
+  const confirm = useConfirm();
+  const [editingClinic, setEditingClinic] = useState<ClinicRegistration | null>(null);
   const doctors = staff.filter((s) => s.role === 'DOCTOR');
   const nurseCount = staff.filter((s) => s.role === 'NURSE').length;
   const labCount = staff.filter((s) => s.role === 'LAB_TECH').length;
@@ -636,13 +640,22 @@ export const ClinicProfilePage: React.FC = () => {
 
   return (
     <div className="card">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, gap: 10, flexWrap: 'wrap' }}>
         <div>
           <h2 style={{ margin: 0, fontSize: 18 }}>{clinic.establishmentName}</h2>
           <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>
             {clinic.registrationType} · Owner: {clinic.name} · Reg No: {clinic.establishmentRegNumber}
           </p>
         </div>
+        {canEditClinic && (
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => setEditingClinic({ ...clinic })}
+          >
+            <Edit3 size={13} /> Edit
+          </button>
+        )}
       </div>
       <div className="kpi-grid">
         <div className="kpi-card">
@@ -675,6 +688,108 @@ export const ClinicProfilePage: React.FC = () => {
           <span style={{ fontSize: 12 }}>{clinic.disposalFacilitatorName || '-'}</span>
         </div>
       </div>
+
+      <CenterModal
+        open={Boolean(editingClinic && canEditClinic)}
+        title="Edit Clinic Profile"
+        badge={<span className="badge">CLINIC</span>}
+        onClose={() => setEditingClinic(null)}
+      >
+        {editingClinic && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const ok = await confirm({
+                title: 'Update Clinic Profile',
+                message: `Save updated clinic details for ${editingClinic.establishmentName}?`,
+                confirmLabel: 'Confirm Update',
+                variant: 'primary',
+              });
+              if (!ok) return;
+              saveClinic(editingClinic);
+              setEditingClinic(null);
+            }}
+          >
+            <div className="form-grid">
+              <div className="field">
+                <label>Establishment Name<span className="req">*</span></label>
+                <input
+                  required
+                  value={editingClinic.establishmentName}
+                  onChange={(e) => setEditingClinic({ ...editingClinic, establishmentName: e.target.value })}
+                />
+              </div>
+              <div className="field">
+                <label>Owner / Authorized Name<span className="req">*</span></label>
+                <input
+                  required
+                  value={editingClinic.name}
+                  onChange={(e) => setEditingClinic({ ...editingClinic, name: e.target.value })}
+                />
+              </div>
+              <div className="field">
+                <label>Establishment Reg No.</label>
+                <input
+                  value={editingClinic.establishmentRegNumber}
+                  onChange={(e) => setEditingClinic({ ...editingClinic, establishmentRegNumber: e.target.value })}
+                />
+              </div>
+              <div className="field">
+                <label>Contact Number</label>
+                <input
+                  value={editingClinic.contactNumber}
+                  onChange={(e) => setEditingClinic({ ...editingClinic, contactNumber: e.target.value })}
+                />
+              </div>
+              <div className="field">
+                <label>Pharmacy DIN</label>
+                <input
+                  value={editingClinic.pharmacyDIN}
+                  onChange={(e) => setEditingClinic({ ...editingClinic, pharmacyDIN: e.target.value })}
+                />
+              </div>
+              <div className="field">
+                <label>GSTIN</label>
+                <input
+                  value={editingClinic.gstin}
+                  onChange={(e) => setEditingClinic({ ...editingClinic, gstin: e.target.value })}
+                />
+              </div>
+              <div className="field">
+                <label>Bed Count</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={editingClinic.bedCount}
+                  onChange={(e) => setEditingClinic({ ...editingClinic, bedCount: Number(e.target.value) })}
+                />
+              </div>
+              <div className="field">
+                <label>Bio-Waste Disposal Facilitator</label>
+                <input
+                  value={editingClinic.disposalFacilitatorName}
+                  onChange={(e) => setEditingClinic({ ...editingClinic, disposalFacilitatorName: e.target.value })}
+                />
+              </div>
+              <div className="field" style={{ gridColumn: '1 / -1' }}>
+                <label>Address</label>
+                <input
+                  value={editingClinic.address}
+                  onChange={(e) => setEditingClinic({ ...editingClinic, address: e.target.value })}
+                />
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+              <button type="submit" className="btn btn-sm btn-primary">
+                Save Changes
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => setEditingClinic(null)}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+      </CenterModal>
     </div>
   );
 };
@@ -682,6 +797,8 @@ export const ClinicProfilePage: React.FC = () => {
 export const SettingsPage: React.FC = () => {
   const { currentRole, clinic, saveClinic, resetDemoData } = useEopd();
   const editable = canEdit(currentRole, 'clinic');
+  const confirm = useConfirm();
+  const [facilitatorDraft, setFacilitatorDraft] = useState(clinic.disposalFacilitatorName);
 
   return (
     <div style={{ maxWidth: 780, display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -692,11 +809,33 @@ export const SettingsPage: React.FC = () => {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div className="field">
           <label>Bio-Waste Disposal Facilitator</label>
-          <input
-            disabled={!editable}
-            value={clinic.disposalFacilitatorName}
-            onChange={(e) => saveClinic({ ...clinic, disposalFacilitatorName: e.target.value })}
-          />
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <input
+              style={{ flex: '1 1 240px' }}
+              disabled={!editable}
+              value={facilitatorDraft}
+              onChange={(e) => setFacilitatorDraft(e.target.value)}
+            />
+            {editable && (
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                disabled={facilitatorDraft.trim() === clinic.disposalFacilitatorName}
+                onClick={async () => {
+                  const ok = await confirm({
+                    title: 'Update Disposal Facilitator',
+                    message: `Save "${facilitatorDraft.trim()}" as the clinic Bio-Waste Disposal Facilitator?`,
+                    confirmLabel: 'Confirm Update',
+                    variant: 'primary',
+                  });
+                  if (!ok) return;
+                  saveClinic({ ...clinic, disposalFacilitatorName: facilitatorDraft.trim() });
+                }}
+              >
+                Save Update
+              </button>
+            )}
+          </div>
         </div>
 
         <div style={{ paddingTop: 10, borderTop: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

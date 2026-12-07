@@ -1,4 +1,5 @@
 import React from 'react';
+import { ConfirmProvider } from './components/ConfirmDialog';
 import { Layout } from './components/Layout';
 import { EopdProvider, useEopd } from './context/EopdContext';
 import { PAGE_ROUTES, PUBLIC_PAGES, ROLE_META, isPageAllowedForRole } from './data/rbac';
@@ -158,9 +159,11 @@ const PageRouter: React.FC = () => {
 
 export function App() {
   return (
-    <EopdProvider>
-      <PageRouter />
-    </EopdProvider>
+    <ConfirmProvider>
+      <EopdProvider>
+        <PageRouter />
+      </EopdProvider>
+    </ConfirmProvider>
   );
 }
 

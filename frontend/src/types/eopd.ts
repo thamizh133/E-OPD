@@ -117,6 +117,12 @@ export interface Patient {
   allergies: string;
   diseaseHistory: DiseaseHistoryEntry[];
   createdAt: string;
+  createdByUsername?: string;
+  createdByName?: string;
+  createdByRole?: Role;
+  updatedByUsername?: string;
+  updatedByName?: string;
+  updatedByRole?: Role;
 }
 
 export type VisitStage =
@@ -145,6 +151,12 @@ export interface VisitEntry {
   stage: VisitStage;
   assignedDoctorId: string;
   createdAt: string;
+  createdByUsername?: string;
+  createdByName?: string;
+  createdByRole?: Role;
+  updatedByUsername?: string;
+  updatedByName?: string;
+  updatedByRole?: Role;
 }
 
 export type InventoryCategory = string;
@@ -205,6 +217,12 @@ export interface EPrescription {
   advice: string;
   followUpDate: string;
   createdAt: string;
+  createdByUsername?: string;
+  createdByName?: string;
+  createdByRole?: Role;
+  updatedByUsername?: string;
+  updatedByName?: string;
+  updatedByRole?: Role;
 }
 
 export interface LabTestParameter {
@@ -250,7 +268,11 @@ export interface LabReport {
   interpretations: string;
   mltName: string;
   doctorName: string;
-  status: 'Requested' | 'Sample_Collected' | 'Reported' | 'Printed';
+  status: 'Requested' | 'Sample_Collected' | 'Reported' | 'Completed' | 'Printed';
+  createdByUsername?: string;
+  createdByName?: string;
+  updatedByUsername?: string;
+  updatedByName?: string;
 }
 
 export interface BillLineItem {

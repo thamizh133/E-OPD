@@ -1,9 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Activity, AlertTriangle, ArrowRight, HeartPulse, Plus, Search, Stethoscope, UserPlus } from '../components/Icons';
+import { CenterModal } from '../components/CenterModal';
+import { useConfirm } from '../components/ConfirmDialog';
+import { PatientClinicalDossier } from '../components/PatientClinicalDossier';
 import { useEopd } from '../context/EopdContext';
 import { canCreate, canEdit, isPageAllowedForRole } from '../data/rbac';
 import { DEFAULT_DISEASE_HISTORY_TEMPLATE } from '../data/seed';
-import { computeBmi } from '../utils/clinical';
+import {
+  canActorEditRecord,
+  canDoctorAttendVisit,
+  computeBmi,
+  formatShortClinicalDate,
+  getLoggedInDoctor,
+} from '../utils/clinical';
 import { DiseaseHistoryEntry, Patient, VisitEntry } from '../types/eopd';
 
 export const NewPatientSignupPage: React.FC = () => {
@@ -230,6 +239,7 @@ export const NewPatientSignupPage: React.FC = () => {
 
 export const ExistingPatientDetailsPage: React.FC = () => {
   const {
+    loggedInUser,
     currentRole,
     patients,
     selectedPatientMrn,
@@ -246,12 +256,14 @@ export const ExistingPatientDetailsPage: React.FC = () => {
   );
   const activePatient = patients.find((p) => p.mrn === selectedPatientMrn) || filtered[0] || null;
   const editable = canEdit(currentRole, 'patient_profile');
+  const confirm = useConfirm();
+  const [editingPatient, setEditingPatient] = useState<Patient | null>(null);
 
   return (
-    <div className="split-grid">
-      <div className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8, flexWrap: 'wrap' }}>
-          <h2 style={{ margin: 0, fontSize: 17 }}>Existing Patient Details (Search MRN / Name)</h2>
+    <div className="patient-details-layout">
+      <div className="card patient-list-panel">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8, flexWrap: 'wrap', flexShrink: 0 }}>
+          <h2 style={{ margin: 0, fontSize: 17 }}>Patients ({filtered.length})</h2>
           {isPageAllowedForRole(currentRole, 'New_Patient_Signup_page') && (
             <button className="btn btn-sm flow-badge-NURSE" onClick={() => navigate('New_Patient_Signup_page')}>
               <Plus size={14} /> New Patient
@@ -259,136 +271,213 @@ export const ExistingPatientDetailsPage: React.FC = () => {
           )}
         </div>
 
-        <div style={{ position: 'relative', marginBottom: 12 }}>
+        <div style={{ position: 'relative', marginBottom: 12, flexShrink: 0 }}>
           <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#64748b' }} />
           <input
             value={localQuery}
             onChange={(e) => setLocalQuery(e.target.value)}
-            placeholder="Search by MRN, Patient Name, or Phone..."
+            placeholder="Search MRN, Name, or Phone..."
             style={{ width: '100%', padding: '8px 10px 8px 30px', borderRadius: 8, border: '1px solid var(--border-strong)' }}
           />
         </div>
 
-        <div style={{ overflowX: 'auto' }}>
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>MRN</th>
-                <th>Patient</th>
-                <th>Phone</th>
-                <th>Active History</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((p) => (
-                <tr
-                  key={p.mrn}
-                  style={{ background: p.mrn === activePatient?.mrn ? 'var(--bg-muted)' : undefined }}
-                >
-                  <td style={{ fontFamily: 'monospace', fontWeight: 700 }}>{p.mrn}</td>
-                  <td>
-                    <div style={{ fontWeight: 700 }}>{p.name}</div>
-                    <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                      {p.age}y / {p.sex} · {p.heightCm}cm / {p.weightKg}kg
-                    </div>
-                  </td>
-                  <td>{p.phoneNumber}</td>
-                  <td>
-                    {p.diseaseHistory.filter((d) => d.active).map((d) => d.disease).join(', ') || 'None'}
-                  </td>
-                  <td>
-                    <button
-                      className="btn btn-sm"
-                      onClick={() => setSelectedPatientMrn(p.mrn)}
-                    >
-                      Select
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="patient-list-scroll">
+          {filtered.map((p) => {
+            const isSelected = p.mrn === activePatient?.mrn;
+            const activeCount = p.diseaseHistory.filter((d) => d.active).length;
+            return (
+              <div
+                key={p.mrn}
+                onClick={() => setSelectedPatientMrn(p.mrn)}
+                style={{
+                  border: `1px solid ${isSelected ? '#0f172a' : 'var(--border-subtle)'}`,
+                  background: isSelected ? 'var(--bg-muted)' : '#ffffff',
+                  borderRadius: 8,
+                  padding: '10px 12px',
+                  cursor: 'pointer',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                  <strong style={{ fontSize: 13.5 }}>{p.name}</strong>
+                  <span style={{ fontSize: 11, fontFamily: 'monospace', color: 'var(--text-muted)' }}>{p.mrn}</span>
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
+                  {p.age}y / {p.sex} · {p.phoneNumber}
+                </div>
+                {activeCount > 0 && (
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 3 }}>
+                    History: {p.diseaseHistory.filter((d) => d.active).map((d) => d.disease).join(', ')}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {filtered.length === 0 && (
+            <div style={{ fontSize: 13, color: 'var(--text-muted)', padding: '12px 4px' }}>
+              No matching patients found.
+            </div>
+          )}
         </div>
       </div>
 
-      <div className="card">
+      <div className="patient-dossier-panel">
         {activePatient ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <div style={{ fontSize: 12, fontFamily: 'monospace', color: 'var(--text-muted)' }}>{activePatient.mrn}</div>
-                <h3 style={{ margin: 0, fontSize: 17 }}>{activePatient.name}</h3>
-              </div>
-              <span className="badge flow-badge-NURSE">Patient Profile</span>
-            </div>
-
-            <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-              <div>Age / Sex: <b>{activePatient.age} / {activePatient.sex}</b></div>
-              <div>Phone: <b>{activePatient.phoneNumber}</b></div>
-              <div>Address: {activePatient.address}</div>
-              <div>Gov ID: {activePatient.govIdOptional || 'Not provided'}</div>
-              <div>Differently Abled: <b>{activePatient.differentlyAbled ? 'Yes' : 'No'}</b></div>
-              <div>
-                BMI: <b>{computeBmi(activePatient.weightKg, activePatient.heightCm).bmi} kg/m²</b> (
-                {computeBmi(activePatient.weightKg, activePatient.heightCm).category})
-              </div>
-              {activePatient.allergies && (
-                <div style={{ marginTop: 4 }}>
-                  <span className="badge flow-badge-ALERT">Allergies: {activePatient.allergies}</span>
-                </div>
-              )}
-            </div>
-
-            {editable && (
-              <div className="field">
-                <label>Quick Update Phone</label>
-                <input
-                  value={activePatient.phoneNumber}
-                  onChange={(e) => updatePatient({ ...activePatient, phoneNumber: e.target.value })}
-                />
-              </div>
-            )}
-
-            <div>
-              <strong style={{ fontSize: 12.5, display: 'block', marginBottom: 6 }}>Known Disease & Medication History</strong>
-              {activePatient.diseaseHistory.filter((d) => d.active).length === 0 ? (
-                <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>No active chronic disease history.</span>
-              ) : (
-                <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5 }}>
-                  {activePatient.diseaseHistory
-                    .filter((d) => d.active)
-                    .map((d) => (
-                      <li key={d.disease}>
-                        <b>{d.disease}:</b> {d.medications}
-                      </li>
-                    ))}
-                </ul>
-              )}
-            </div>
-
-            {isPageAllowedForRole(currentRole, 'Patient_Vitals_page') && (
-              <button
-                className="btn flow-badge-NURSE"
-                onClick={() => {
-                  setSelectedPatientMrn(activePatient.mrn);
-                  navigate('Patient_Vitals_page');
-                }}
-              >
-                ADD → Patient Vitals Page <ArrowRight size={14} />
-              </button>
-            )}
-          </div>
+          <PatientClinicalDossier
+            patient={activePatient}
+            editable={editable}
+            onEditPatient={(p) => setEditingPatient(p)}
+          />
         ) : (
-          <p style={{ color: 'var(--text-muted)' }}>Select or register a patient.</p>
+          <div className="card">
+            <p style={{ color: 'var(--text-muted)', margin: 0 }}>Select or register a patient to view all clinic records.</p>
+          </div>
         )}
       </div>
+
+      <CenterModal
+        open={Boolean(editingPatient && editable && canActorEditRecord(loggedInUser, editingPatient))}
+        title={editingPatient ? `Edit Patient — ${editingPatient.name}` : 'Edit Patient'}
+        badge={editingPatient ? <span className="badge">{editingPatient.mrn}</span> : undefined}
+        onClose={() => setEditingPatient(null)}
+      >
+        {editingPatient && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const ok = await confirm({
+                title: 'Update Patient Details',
+                message: `Save updated profile details for ${editingPatient.name} (${editingPatient.mrn})?`,
+                confirmLabel: 'Confirm Update',
+                variant: 'primary',
+              });
+              if (!ok) return;
+              updatePatient({
+                ...editingPatient,
+                name: editingPatient.name.trim(),
+                phoneNumber: editingPatient.phoneNumber.trim(),
+                address: editingPatient.address.trim(),
+              });
+              setEditingPatient(null);
+            }}
+          >
+            <div className="form-grid">
+              <div className="field">
+                <label>Patient Name<span className="req">*</span></label>
+                <input
+                  required
+                  value={editingPatient.name}
+                  onChange={(e) => setEditingPatient({ ...editingPatient, name: e.target.value })}
+                />
+              </div>
+              <div className="field">
+                <label>Date of Birth</label>
+                <input
+                  type="date"
+                  value={editingPatient.dob}
+                  onChange={(e) => setEditingPatient({ ...editingPatient, dob: e.target.value })}
+                />
+              </div>
+              <div className="field">
+                <label>Age<span className="req">*</span></label>
+                <input
+                  type="number"
+                  min={0}
+                  max={120}
+                  required
+                  value={editingPatient.age}
+                  onChange={(e) => setEditingPatient({ ...editingPatient, age: Number(e.target.value) })}
+                />
+              </div>
+              <div className="field">
+                <label>Sex<span className="req">*</span></label>
+                <select
+                  value={editingPatient.sex}
+                  onChange={(e) => setEditingPatient({ ...editingPatient, sex: e.target.value as 'Male' | 'Female' | 'Other' })}
+                >
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Phone Number<span className="req">*</span></label>
+                <input
+                  required
+                  value={editingPatient.phoneNumber}
+                  onChange={(e) => setEditingPatient({ ...editingPatient, phoneNumber: e.target.value })}
+                />
+              </div>
+              <div className="field">
+                <label>Gov ID (Optional)</label>
+                <input
+                  value={editingPatient.govIdOptional || ''}
+                  onChange={(e) => setEditingPatient({ ...editingPatient, govIdOptional: e.target.value })}
+                />
+              </div>
+              <div className="field">
+                <label>Height (cm)</label>
+                <input
+                  type="number"
+                  min={30}
+                  max={250}
+                  value={editingPatient.heightCm}
+                  onChange={(e) => setEditingPatient({ ...editingPatient, heightCm: Number(e.target.value) })}
+                />
+              </div>
+              <div className="field">
+                <label>Weight (kg)</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={300}
+                  step="0.1"
+                  value={editingPatient.weightKg}
+                  onChange={(e) => setEditingPatient({ ...editingPatient, weightKg: Number(e.target.value) })}
+                />
+              </div>
+              <div className="field">
+                <label>Allergies</label>
+                <input
+                  value={editingPatient.allergies}
+                  onChange={(e) => setEditingPatient({ ...editingPatient, allergies: e.target.value })}
+                />
+              </div>
+              <div className="field">
+                <label>Differently Abled</label>
+                <select
+                  value={editingPatient.differentlyAbled ? 'yes' : 'no'}
+                  onChange={(e) => setEditingPatient({ ...editingPatient, differentlyAbled: e.target.value === 'yes' })}
+                >
+                  <option value="no">No</option>
+                  <option value="yes">Yes</option>
+                </select>
+              </div>
+              <div className="field" style={{ gridColumn: '1 / -1' }}>
+                <label>Address</label>
+                <input
+                  value={editingPatient.address}
+                  onChange={(e) => setEditingPatient({ ...editingPatient, address: e.target.value })}
+                />
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+              <button type="submit" className="btn btn-sm btn-primary">
+                Save Changes
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => setEditingPatient(null)}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+      </CenterModal>
     </div>
   );
 };
 
 export const PatientVitalsPage: React.FC = () => {
   const {
+    loggedInUser,
     currentRole,
     patients,
     staff,
@@ -401,6 +490,7 @@ export const PatientVitalsPage: React.FC = () => {
   const allowed = canCreate(currentRole, 'patient_vitals');
   const pt = patients.find((p) => p.mrn === selectedPatientMrn) || patients[0];
   const doctors = staff.filter((s) => s.role === 'DOCTOR');
+  const loggedInDoctor = getLoggedInDoctor(loggedInUser, staff);
 
   const [tempF, setTempF] = useState(98.6);
   const [spo2, setSpo2] = useState(98);
@@ -409,8 +499,14 @@ export const PatientVitalsPage: React.FC = () => {
   const [weightKg, setWeightKg] = useState(pt?.weightKg ?? 65);
   const [heightCm, setHeightCm] = useState(pt?.heightCm ?? 168);
   const [complaints, setComplaints] = useState('');
-  const [doctorId, setDoctorId] = useState(doctors[0]?.id ?? 'DOC-01');
+  const [doctorId, setDoctorId] = useState(loggedInDoctor?.id || doctors[0]?.id || 'DOC-01');
   const visitBmi = computeBmi(weightKg, heightCm);
+
+  useEffect(() => {
+    if (doctors.length > 0 && !doctors.some((d) => d.id === doctorId)) {
+      setDoctorId(loggedInDoctor?.id || doctors[0].id);
+    }
+  }, [doctors, doctorId, loggedInDoctor]);
 
   const isAbnormal = tempF >= 100.4 || spo2 < 94 || pr > 110 || Number(bp.split('/')[0] || 0) >= 145;
 
@@ -535,6 +631,7 @@ export const PatientVitalsPage: React.FC = () => {
 
 export const PatientTriagePage: React.FC = () => {
   const {
+    loggedInUser,
     currentRole,
     visits,
     patients,
@@ -546,7 +643,11 @@ export const PatientTriagePage: React.FC = () => {
   } = useEopd();
 
   const canTriage = canEdit(currentRole, 'patient_triage');
-  const activeQueue = visits.filter((v) => v.stage !== 'Completed');
+  const confirm = useConfirm();
+  const doctors = staff.filter((s) => s.role === 'DOCTOR');
+  const activeQueue = [...visits]
+    .filter((v) => v.stage !== 'Completed')
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -555,7 +656,7 @@ export const PatientTriagePage: React.FC = () => {
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>Patient Triage & Waiting Lists (Step 2)</h2>
             <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
-              Triage based on clinical criteria → Assign to Doctor Waiting List → SEES DOCTOR.
+              Triage based on clinical criteria → Assign Doctor for today&apos;s visit → Only assigned Doctor can attend.
             </p>
           </div>
           <span className="badge flow-badge-FORMS">
@@ -568,16 +669,20 @@ export const PatientTriagePage: React.FC = () => {
         {activeQueue.map((v) => {
           const pt = patients.find((p) => p.mrn === v.patientMrn);
           const doc = staff.find((s) => s.id === v.assignedDoctorId);
+          const attendance = canDoctorAttendVisit(loggedInUser, staff, v, visits);
+          const canDoctorConsult = isPageAllowedForRole(currentRole, 'E_Prescription_Generation');
+          const canEditThisTriage = canTriage && (currentRole !== 'DOCTOR' || attendance.allowed);
           return (
             <div
               key={v.id}
               className="card"
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
-                <div>
+              <div className="triage-visit-row">
+                <div style={{ minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <strong style={{ fontSize: 15 }}>{pt?.name || v.patientMrn}</strong>
                     <span style={{ fontSize: 12, fontFamily: 'monospace', color: 'var(--text-muted)' }}>{v.patientMrn}</span>
+                    <span className="badge">{formatShortClinicalDate(v.createdAt)}</span>
                     <span
                       className={`badge ${
                         v.triagePriority === 'Urgent'
@@ -593,23 +698,63 @@ export const PatientTriagePage: React.FC = () => {
                   </div>
                   <div style={{ fontSize: 13, marginTop: 6 }}>{v.complaints}</div>
                   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
-                    Criteria: <b>{v.triageCriteria}</b> · Temp {v.tempF}°F · SpO2 {v.spo2}% · PR {v.pr} · BP {v.bp} · Dr: {doc?.name}
+                    Criteria: <b>{v.triageCriteria}</b> · Temp {v.tempF}°F · SpO2 {v.spo2}% · PR {v.pr} · BP {v.bp} · Assigned:{' '}
+                    <b>{doc?.name || v.assignedDoctorId}</b>
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {canTriage && (
+                <div className="triage-visit-actions">
+                  {canEditThisTriage && currentRole !== 'DOCTOR' && doctors.length > 0 && (
+                    <select
+                      aria-label="Assign Doctor"
+                      value={v.assignedDoctorId}
+                      onChange={async (e) => {
+                        const nextDocId = e.target.value;
+                        const nextDoc = doctors.find((d) => d.id === nextDocId);
+                        const ok = await confirm({
+                          title: 'Update Assigned Doctor',
+                          message: `Assign ${pt?.name || v.patientMrn} (${v.id}) to ${nextDoc?.name || nextDocId}?`,
+                          confirmLabel: 'Confirm Assignment',
+                          variant: 'primary',
+                        });
+                        if (!ok) return;
+                        updateVisitStage(
+                          v.id,
+                          v.stage === 'Vitals_Recorded' ? 'Waiting_List' : v.stage,
+                          v.triagePriority,
+                          v.triageCriteria,
+                          nextDocId
+                        );
+                      }}
+                      style={{ padding: '5px 8px', borderRadius: 6, border: '1px solid var(--border-strong)', fontSize: 12 }}
+                    >
+                      {doctors.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name.startsWith('Dr') ? d.name : `Dr. ${d.name}`}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {canEditThisTriage && (
                     <>
                       <select
                         value={v.triagePriority}
-                        onChange={(e) =>
+                        onChange={async (e) => {
+                          const nextPriority = e.target.value as VisitEntry['triagePriority'];
+                          const ok = await confirm({
+                            title: 'Update Triage Priority',
+                            message: `Update ${pt?.name || v.patientMrn} triage priority to "${nextPriority}"?`,
+                            confirmLabel: 'Confirm Update',
+                            variant: 'primary',
+                          });
+                          if (!ok) return;
                           updateVisitStage(
                             v.id,
                             'Waiting_List',
-                            e.target.value as VisitEntry['triagePriority'],
-                            `Triaged as ${e.target.value} by ${currentRole}`
-                          )
-                        }
+                            nextPriority,
+                            `Triaged as ${nextPriority} by ${currentRole}`
+                          );
+                        }}
                         style={{ padding: '5px 8px', borderRadius: 6, border: '1px solid var(--border-strong)', fontSize: 12 }}
                       >
                         <option value="Normal">Normal</option>
@@ -618,24 +763,39 @@ export const PatientTriagePage: React.FC = () => {
                       </select>
                       <button
                         className="btn btn-sm flow-badge-FORMS"
-                        onClick={() => updateVisitStage(v.id, 'Waiting_List')}
+                        onClick={async () => {
+                          const ok = await confirm({
+                            title: 'Assign to Waiting List',
+                            message: `Move ${pt?.name || v.patientMrn} (${v.id}) to the Waiting List for ${doc?.name || v.assignedDoctorId}?`,
+                            confirmLabel: 'Confirm',
+                            variant: 'primary',
+                          });
+                          if (!ok) return;
+                          updateVisitStage(v.id, 'Waiting_List');
+                        }}
                       >
                         Assign to Waiting List
                       </button>
                     </>
                   )}
-                  {isPageAllowedForRole(currentRole, 'E_Prescription_Generation') && (
-                    <button
-                      className="btn btn-sm flow-badge-DOCTOR"
-                      onClick={() => {
-                        setSelectedPatientMrn(v.patientMrn);
-                        setSelectedVisitId(v.id);
-                        updateVisitStage(v.id, 'Doctor_Visit');
-                        navigate('E_Prescription_Generation');
-                      }}
-                    >
-                      <Stethoscope size={13} /> SEES DOCTOR → E-Rx
-                    </button>
+                  {canDoctorConsult && (
+                    attendance.allowed ? (
+                      <button
+                        className="btn btn-sm btn-primary"
+                        onClick={() => {
+                          setSelectedPatientMrn(v.patientMrn);
+                          setSelectedVisitId(v.id);
+                          updateVisitStage(v.id, 'Doctor_Visit');
+                          navigate('E_Prescription_Generation');
+                        }}
+                      >
+                        <Stethoscope size={13} /> SEES DOCTOR → E-Rx
+                      </button>
+                    ) : (
+                      <span className="badge flow-badge-ALERT" title={attendance.reason}>
+                        Assigned to {doc?.name || v.assignedDoctorId} · Locked
+                      </span>
+                    )
                   )}
                 </div>
               </div>

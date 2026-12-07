@@ -117,8 +117,10 @@ export async function verifyJwtAndResolve(token) {
     user: {
       userSub: username,
       username,
+      phoneNumber: matched?.phoneNumber || username,
       name,
       role,
+      staffId: matched?.id || '',
     },
   };
 }

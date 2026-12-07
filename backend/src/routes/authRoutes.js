@@ -100,6 +100,7 @@ router.post('/auth/login', async (req, res) => {
       phoneNumber: matched?.phoneNumber || phone || rows[0].username,
       name: matched?.name || rows[0].name || rows[0].username,
       role: matched?.role || rows[0].role,
+      staffId: matched?.id || '',
     };
 
     const token = await signStaffJwt(user);

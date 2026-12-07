@@ -3,7 +3,7 @@ import { eopdDb } from '../api/eopdDbClient';
 import { PasswordInput } from '../components/PasswordInput';
 import { Eye, FileText, FlaskConical, HeartPulse, KeyRound, LogIn, Printer, Receipt, Users } from '../components/Icons';
 import { useEopd } from '../context/EopdContext';
-import { computeBmi } from '../utils/clinical';
+import { computeBmi, formatLabStatusLabel, isLabReportReady } from '../utils/clinical';
 
 export const PatientLoginPage: React.FC = () => {
   const { loginPatientWithJwt, navigate } = useEopd();
@@ -444,9 +444,9 @@ export const PatientReportsPage: React.FC = () => {
                 <td style={{ fontFamily: 'monospace', fontWeight: 700 }}>{l.id}</td>
                 <td>{l.testName} ({l.testMode})</td>
                 <td>{l.referredByDoctor}</td>
-                <td><span className="badge flow-badge-LAB_TECH">{l.status.replace(/_/g, ' ')}</span></td>
+                <td><span className="badge flow-badge-LAB_TECH">{formatLabStatusLabel(l.status)}</span></td>
                 <td>
-                  {l.status === 'Reported' || l.status === 'Printed' ? (
+                  {isLabReportReady(l.status) ? (
                     <button
                       className="btn btn-sm btn-primary"
                       onClick={() => {

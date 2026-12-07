@@ -38,6 +38,8 @@ export interface SessionUser {
   role: Role;
   name: string;
   username: string;
+  phoneNumber?: string;
+  staffId?: string;
   userSub?: string;
   patientMrn?: string;
 }
@@ -96,7 +98,13 @@ interface EopdContextValue extends PersistedState {
   registerPatient: (patient: Omit<Patient, 'mrn' | 'createdAt'>) => Patient;
   updatePatient: (patient: Patient) => void;
   createOrUpdateVisit: (visit: Omit<VisitEntry, 'id' | 'createdAt'> & { id?: string }) => VisitEntry;
-  updateVisitStage: (visitId: string, stage: VisitStage, triagePriority?: VisitEntry['triagePriority'], triageCriteria?: string) => void;
+  updateVisitStage: (
+    visitId: string,
+    stage: VisitStage,
+    triagePriority?: VisitEntry['triagePriority'],
+    triageCriteria?: string,
+    assignedDoctorId?: string
+  ) => void;
   savePrescription: (rx: Omit<EPrescription, 'id' | 'createdAt'> & { id?: string }) => EPrescription;
   deletePrescription: (id: string) => void;
   upsertInventoryItem: (item: InventoryItem) => void;
@@ -160,8 +168,6 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }));
       setSelectedPatientMrn((cur) => cur || data.patients[0]?.mrn || '');
       setSelectedVisitId((cur) => cur || data.visits[0]?.id || '');
-      setSelectedPrescriptionId((cur) => cur || data.prescriptions[0]?.id || '');
-      setSelectedLabReportId((cur) => cur || data.labReports[0]?.id || '');
     } catch {
       // Backend unreachable; keep current state
     }
@@ -387,6 +393,12 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ...input,
       mrn,
       createdAt: new Date().toISOString(),
+      createdByUsername: loggedInUser?.username || '',
+      createdByName: loggedInUser?.name || '',
+      createdByRole: loggedInUser?.role || state.currentRole,
+      updatedByUsername: loggedInUser?.username || '',
+      updatedByName: loggedInUser?.name || '',
+      updatedByRole: loggedInUser?.role || state.currentRole,
     };
     setState((prev) => ({
       ...prev,
@@ -401,12 +413,21 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const updatePatient = (patient: Patient) => {
+    const updatedPatient: Patient = {
+      ...patient,
+      createdByUsername: patient.createdByUsername || loggedInUser?.username || '',
+      createdByName: patient.createdByName || loggedInUser?.name || '',
+      createdByRole: patient.createdByRole || loggedInUser?.role || state.currentRole,
+      updatedByUsername: loggedInUser?.username || '',
+      updatedByName: loggedInUser?.name || '',
+      updatedByRole: loggedInUser?.role || state.currentRole,
+    };
     setState((prev) => ({
       ...prev,
-      patients: prev.patients.map((p) => (p.mrn === patient.mrn ? patient : p)),
+      patients: prev.patients.map((p) => (p.mrn === updatedPatient.mrn ? updatedPatient : p)),
     }));
     void eopdDb
-      .upsertPatient(patient)
+      .upsertPatient(updatedPatient)
       .then((res) => setState((prev) => ({ ...prev, patients: res.patients })))
       .catch((err) => handleDbError('Update patient failed', err));
   };
@@ -418,10 +439,17 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
       visitInput.pr > 110 ||
       Number(visitInput.bp.split('/')[0] || 0) >= 145;
 
+    const existing = visitInput.id ? state.visits.find((v) => v.id === visitInput.id) : undefined;
     const visit: VisitEntry = {
       ...visitInput,
       id: visitInput.id || `VIS-${100 + state.visits.length + 1}`,
-      createdAt: new Date().toISOString(),
+      createdAt: existing?.createdAt || new Date().toISOString(),
+      createdByUsername: existing?.createdByUsername || loggedInUser?.username || '',
+      createdByName: existing?.createdByName || loggedInUser?.name || '',
+      createdByRole: existing?.createdByRole || loggedInUser?.role || state.currentRole,
+      updatedByUsername: loggedInUser?.username || '',
+      updatedByName: loggedInUser?.name || '',
+      updatedByRole: loggedInUser?.role || state.currentRole,
     };
 
     setState((prev) => {
@@ -480,7 +508,8 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
     visitId: string,
     stage: VisitStage,
     triagePriority?: VisitEntry['triagePriority'],
-    triageCriteria?: string
+    triageCriteria?: string,
+    assignedDoctorId?: string
   ) => {
     const existing = state.visits.find((v) => v.id === visitId);
     if (!existing) return;
@@ -489,6 +518,10 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
       stage,
       triagePriority: triagePriority ?? existing.triagePriority,
       triageCriteria: triageCriteria ?? existing.triageCriteria,
+      assignedDoctorId: assignedDoctorId ?? existing.assignedDoctorId,
+      updatedByUsername: loggedInUser?.username || existing.updatedByUsername || '',
+      updatedByName: loggedInUser?.name || existing.updatedByName || '',
+      updatedByRole: loggedInUser?.role || existing.updatedByRole || state.currentRole,
     };
     const escalatedToUrgent = triagePriority === 'Urgent' && existing.triagePriority !== 'Urgent';
     setState((prev) => {
@@ -541,10 +574,17 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const savePrescription = (rxInput: Omit<EPrescription, 'id' | 'createdAt'> & { id?: string }): EPrescription => {
+    const existingRx = rxInput.id ? state.prescriptions.find((p) => p.id === rxInput.id) : undefined;
     const rx: EPrescription = {
       ...rxInput,
       id: rxInput.id || `RX-2026-${String(state.prescriptions.length + 1).padStart(3, '0')}`,
-      createdAt: new Date().toISOString(),
+      createdAt: existingRx?.createdAt || new Date().toISOString(),
+      createdByUsername: existingRx?.createdByUsername || loggedInUser?.username || '',
+      createdByName: existingRx?.createdByName || loggedInUser?.name || '',
+      createdByRole: existingRx?.createdByRole || loggedInUser?.role || state.currentRole,
+      updatedByUsername: loggedInUser?.username || '',
+      updatedByName: loggedInUser?.name || '',
+      updatedByRole: loggedInUser?.role || state.currentRole,
     };
 
     setState((prev) => {

@@ -62,6 +62,9 @@ async function readAndUploadCertificate(file: File): Promise<{ fileName: string;
 import { useEopd } from '../context/EopdContext';
 import { ROLE_META, canDelete, canEdit, isPageAllowedForRole } from '../data/rbac';
 import { SlideDrawer } from '../components/SlideDrawer';
+import { CenterModal } from '../components/CenterModal';
+import { useConfirm } from '../components/ConfirmDialog';
+import { canDoctorAttendVisit } from '../utils/clinical';
 import { PageId, Role, StaffMember, VisitEntry } from '../types/eopd';
 
 const STAGE_BADGE_MAP: Record<VisitEntry['stage'], { label: string; className: string }> = {
@@ -78,6 +81,7 @@ const STAGE_BADGE_MAP: Record<VisitEntry['stage'], { label: string; className: s
 
 export const AdminDashboardPage: React.FC = () => {
   const {
+    loggedInUser,
     currentRole,
     patients,
     visits,
@@ -344,17 +348,23 @@ export const AdminDashboardPage: React.FC = () => {
                 </button>
               )}
               {isPageAllowedForRole(currentRole, 'E_Prescription_Generation') && (
-                <button
-                  className="btn flow-badge-DOCTOR"
-                  onClick={() => {
-                    setSelectedPatientMrn(drawerVisit.patientMrn);
-                    setSelectedVisitId(drawerVisit.id);
-                    setDrawerVisit(null);
-                    navigate('E_Prescription_Generation');
-                  }}
-                >
-                  Doctor Visit → Generate E-Prescription
-                </button>
+                canDoctorAttendVisit(loggedInUser, staff, drawerVisit, visits).allowed ? (
+                  <button
+                    className="btn flow-badge-DOCTOR"
+                    onClick={() => {
+                      setSelectedPatientMrn(drawerVisit.patientMrn);
+                      setSelectedVisitId(drawerVisit.id);
+                      setDrawerVisit(null);
+                      navigate('E_Prescription_Generation');
+                    }}
+                  >
+                    Doctor Visit → Generate E-Prescription
+                  </button>
+                ) : (
+                  <div className="badge flow-badge-ALERT" style={{ padding: '8px 10px', whiteSpace: 'normal' }}>
+                    {canDoctorAttendVisit(loggedInUser, staff, drawerVisit, visits).reason}
+                  </div>
+                )
               )}
               {isPageAllowedForRole(currentRole, 'Lab_Report_Entry_Page') && (
                 <button
@@ -653,6 +663,7 @@ export const StaffProfilePage: React.FC<{
   const canDel = canDelete(currentRole, 'staff_profiles');
   const [editing, setEditing] = useState<StaffMember | null>(null);
   const [editUploadErr, setEditUploadErr] = useState('');
+  const confirm = useConfirm();
   const [previewDoc, setPreviewDoc] = useState<{ title: string; fileName: string; url: string } | null>(null);
 
   return (
@@ -768,8 +779,14 @@ export const StaffProfilePage: React.FC<{
                           <button
                             className="btn btn-sm btn-danger"
                             title="Delete user"
-                            onClick={() => {
-                              if (window.confirm(`Delete ${m.name} (${m.role}) and revoke their login?`)) {
+                            onClick={async () => {
+                              const ok = await confirm({
+                                title: 'Delete Staff Member',
+                                message: `Delete ${m.name} (${m.role}) and revoke their login? This action cannot be undone.`,
+                                confirmLabel: 'Delete User',
+                                variant: 'danger',
+                              });
+                              if (ok) {
                                 deleteStaffMember(m.id);
                               }
                             }}
@@ -789,77 +806,61 @@ export const StaffProfilePage: React.FC<{
         </div>
       </div>
 
-      {editing && (
-        <div className="card">
-          <strong style={{ display: 'block', marginBottom: 10 }}>Edit {editing.name}</strong>
-          <div className="form-grid">
-            <div className="field">
-              <label>Name<span className="req">*</span></label>
-              <input required value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
-            </div>
-            <div className="field">
-              <label>Age<span className="req">*</span></label>
-              <input
-                type="number"
-                min={18}
-                max={100}
-                required
-                value={editing.age}
-                onChange={(e) => setEditing({ ...editing, age: Number(e.target.value) })}
-              />
-            </div>
-            <div className="field">
-              <label>Sex<span className="req">*</span></label>
-              <select
-                required
-                value={editing.sex}
-                onChange={(e) => setEditing({ ...editing, sex: e.target.value as 'Male' | 'Female' | 'Other' })}
-              >
-                <option value="Male">Male</option>
-                <option value="Female">Female</option>
-                <option value="Other">Other</option>
-              </select>
-            </div>
-            <div className="field">
-              <label>Phone Number<span className="req">*</span></label>
-              <input required value={editing.phoneNumber} onChange={(e) => setEditing({ ...editing, phoneNumber: e.target.value })} />
-            </div>
-            <div className="field">
-              <label>Education / Degree<span className="req">*</span></label>
-              <input required value={editing.degree} onChange={(e) => setEditing({ ...editing, degree: e.target.value })} />
-            </div>
-            {targetRole === 'DOCTOR' && (
+      <CenterModal
+        open={Boolean(editing)}
+        title={editing ? `Edit ${editing.name}` : 'Edit Staff'}
+        badge={<span className="badge">{meta.label}</span>}
+        onClose={() => setEditing(null)}
+      >
+        {editing && (
+          <>
+            <div className="form-grid">
               <div className="field">
-                <label>Clinic Timings</label>
+                <label>Name<span className="req">*</span></label>
+                <input required value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
+              </div>
+              <div className="field">
+                <label>Age<span className="req">*</span></label>
                 <input
-                  value={editing.clinicTimings || ''}
-                  onChange={(e) => setEditing({ ...editing, clinicTimings: e.target.value })}
+                  type="number"
+                  min={18}
+                  max={100}
+                  required
+                  value={editing.age}
+                  onChange={(e) => setEditing({ ...editing, age: Number(e.target.value) })}
                 />
               </div>
-            )}
-            <div className="field">
-              <label>Upload / Replace Degree Certificate</label>
-              <input
-                type="file"
-                accept=".pdf,image/*"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  setEditUploadErr('');
-                  try {
-                    const uploaded = await readAndUploadCertificate(file);
-                    setEditing((prev) =>
-                      prev ? { ...prev, degreeCertificateName: uploaded.fileName, degreeCertificateUrl: uploaded.url } : prev
-                    );
-                  } catch (err) {
-                    setEditUploadErr(err instanceof Error ? err.message : 'Upload failed.');
-                  }
-                }}
-              />
-            </div>
-            {targetRole !== 'DOCTOR' && (
               <div className="field">
-                <label>Upload / Replace Experience Certificate</label>
+                <label>Sex<span className="req">*</span></label>
+                <select
+                  required
+                  value={editing.sex}
+                  onChange={(e) => setEditing({ ...editing, sex: e.target.value as 'Male' | 'Female' | 'Other' })}
+                >
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Phone Number<span className="req">*</span></label>
+                <input required value={editing.phoneNumber} onChange={(e) => setEditing({ ...editing, phoneNumber: e.target.value })} />
+              </div>
+              <div className="field">
+                <label>Education / Degree<span className="req">*</span></label>
+                <input required value={editing.degree} onChange={(e) => setEditing({ ...editing, degree: e.target.value })} />
+              </div>
+              {targetRole === 'DOCTOR' && (
+                <div className="field">
+                  <label>Clinic Timings</label>
+                  <input
+                    value={editing.clinicTimings || ''}
+                    onChange={(e) => setEditing({ ...editing, clinicTimings: e.target.value })}
+                  />
+                </div>
+              )}
+              <div className="field">
+                <label>Upload / Replace Degree Certificate</label>
                 <input
                   type="file"
                   accept=".pdf,image/*"
@@ -870,7 +871,7 @@ export const StaffProfilePage: React.FC<{
                     try {
                       const uploaded = await readAndUploadCertificate(file);
                       setEditing((prev) =>
-                        prev ? { ...prev, experienceCertificateName: uploaded.fileName, experienceCertificateUrl: uploaded.url } : prev
+                        prev ? { ...prev, degreeCertificateName: uploaded.fileName, degreeCertificateUrl: uploaded.url } : prev
                       );
                     } catch (err) {
                       setEditUploadErr(err instanceof Error ? err.message : 'Upload failed.');
@@ -878,51 +879,80 @@ export const StaffProfilePage: React.FC<{
                   }}
                 />
               </div>
-            )}
-          </div>
-          {editUploadErr && (
-            <div className="badge flow-badge-ALERT" style={{ padding: '6px 10px', borderRadius: 8, marginTop: 8 }}>
-              {editUploadErr}
+              {targetRole !== 'DOCTOR' && (
+                <div className="field">
+                  <label>Upload / Replace Experience Certificate</label>
+                  <input
+                    type="file"
+                    accept=".pdf,image/*"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      setEditUploadErr('');
+                      try {
+                        const uploaded = await readAndUploadCertificate(file);
+                        setEditing((prev) =>
+                          prev ? { ...prev, experienceCertificateName: uploaded.fileName, experienceCertificateUrl: uploaded.url } : prev
+                        );
+                      } catch (err) {
+                        setEditUploadErr(err instanceof Error ? err.message : 'Upload failed.');
+                      }
+                    }}
+                  />
+                </div>
+              )}
             </div>
-          )}
-          <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-            <button
-              className="btn btn-sm btn-primary"
-              onClick={() => {
-                setEditUploadErr('');
-                if (!editing.name.trim() || !editing.degree.trim()) {
-                  setEditUploadErr('Name and Education / Degree are required.');
-                  return;
-                }
-                if (!Number.isFinite(editing.age) || editing.age < 18 || editing.age > 100) {
-                  setEditUploadErr('Age must be between 18 and 100.');
-                  return;
-                }
-                if (!editing.sex) {
-                  setEditUploadErr('Sex is required.');
-                  return;
-                }
-                if (editing.phoneNumber.replace(/[^0-9]/g, '').length < 7) {
-                  setEditUploadErr('Please enter a valid phone number.');
-                  return;
-                }
-                upsertStaff({
-                  ...editing,
-                  name: editing.name.trim(),
-                  degree: editing.degree.trim(),
-                  phoneNumber: editing.phoneNumber.trim(),
-                });
-                setEditing(null);
-              }}
-            >
-              <CheckCircle2 size={13} /> Save Changes
-            </button>
-            <button className="btn btn-sm" onClick={() => setEditing(null)}>
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
+            {editUploadErr && (
+              <div className="badge flow-badge-ALERT" style={{ padding: '6px 10px', borderRadius: 8, marginTop: 8 }}>
+                {editUploadErr}
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+              <button
+                className="btn btn-sm btn-primary"
+                onClick={async () => {
+                  setEditUploadErr('');
+                  if (!editing.name.trim() || !editing.degree.trim()) {
+                    setEditUploadErr('Name and Education / Degree are required.');
+                    return;
+                  }
+                  if (!Number.isFinite(editing.age) || editing.age < 18 || editing.age > 100) {
+                    setEditUploadErr('Age must be between 18 and 100.');
+                    return;
+                  }
+                  if (!editing.sex) {
+                    setEditUploadErr('Sex is required.');
+                    return;
+                  }
+                  if (editing.phoneNumber.replace(/[^0-9]/g, '').length < 7) {
+                    setEditUploadErr('Please enter a valid phone number.');
+                    return;
+                  }
+                  const ok = await confirm({
+                    title: 'Update Staff Profile',
+                    message: `Save changes to ${editing.name.trim()}'s profile?`,
+                    confirmLabel: 'Confirm Update',
+                    variant: 'primary',
+                  });
+                  if (!ok) return;
+                  upsertStaff({
+                    ...editing,
+                    name: editing.name.trim(),
+                    degree: editing.degree.trim(),
+                    phoneNumber: editing.phoneNumber.trim(),
+                  });
+                  setEditing(null);
+                }}
+              >
+                <CheckCircle2 size={13} /> Save Changes
+              </button>
+              <button className="btn btn-sm" onClick={() => setEditing(null)}>
+                Cancel
+              </button>
+            </div>
+          </>
+        )}
+      </CenterModal>
 
       {previewDoc && (
         <div

@@ -31,6 +31,7 @@ export const BillingPage: React.FC = () => {
 
   const rx = prescriptions.find((p) => p.id === selectedPrescriptionId) || prescriptions[0];
   const rxPatient = patients.find((p) => p.mrn === rx?.patientMrn);
+  const rxBill = rx ? bills.find((b) => b.prescriptionId === rx.id) : undefined;
   const todayStr = new Date().toISOString().slice(0, 10);
 
   // Sync E-Prescription items into billable lines (MRP-inclusive CGST+SGST & ? QUANTITY CHANGE support)
@@ -185,20 +186,28 @@ export const BillingPage: React.FC = () => {
       <div className="card">
         {tab === 'E-Prescription' ? (
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
-            <div className="field" style={{ minWidth: 280 }}>
+            <div className="field" style={{ minWidth: 300 }}>
               <label>Select E-Prescription</label>
               <select value={rx?.id || ''} onChange={(e) => setSelectedPrescriptionId(e.target.value)}>
                 {prescriptions.map((p) => {
                   const pt = patients.find((x) => x.mrn === p.patientMrn);
+                  const paidBill = bills.find((b) => b.prescriptionId === p.id);
                   return (
                     <option key={p.id} value={p.id}>
-                      {p.id} — {pt?.name} ({pt?.mrn})
+                      {p.id} — {pt?.name} ({pt?.mrn}) [{paidBill ? 'Paid' : 'Unpaid'}]
                     </option>
                   );
                 })}
               </select>
             </div>
-            <span className="badge flow-badge-PENDING">? Quantity Change enabled · Selling Price capped ≤ MRP</span>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              {rx && (
+                <span className={`badge ${rxBill ? 'flow-badge-DOCTOR' : 'flow-badge-ALERT'}`}>
+                  {rxBill ? `Bill Paid (${rxBill.saleId} · ₹${rxBill.totalAmount.toFixed(2)})` : 'Bill Unpaid'}
+                </span>
+              )}
+              <span className="badge flow-badge-PENDING">? Quantity Change enabled · Selling Price capped ≤ MRP</span>
+            </div>
           </div>
         ) : (
           <div className="form-grid" style={{ alignItems: 'end', marginBottom: 14 }}>
@@ -367,6 +376,94 @@ export const BillingPage: React.FC = () => {
         )}
       </div>
 
+      {prescriptions.length > 0 && (
+        <div className="card no-print">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+            <strong>E-Prescription Payment Status (Paid / Unpaid)</strong>
+            <span className="badge">
+              {prescriptions.filter((p) => !bills.some((b) => b.prescriptionId === p.id)).length} Unpaid
+            </span>
+          </div>
+          <div style={{ overflowX: 'auto' }}>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Rx ID &amp; Date</th>
+                  <th>Patient &amp; MRN</th>
+                  <th>Doctor &amp; Diagnosis</th>
+                  <th>Medicines</th>
+                  <th>Bill Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...prescriptions]
+                  .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+                  .map((p) => {
+                    const pt = patients.find((x) => x.mrn === p.patientMrn);
+                    const paidBill = bills.find((b) => b.prescriptionId === p.id);
+                    return (
+                      <tr key={`rx-pay-${p.id}`}>
+                        <td>
+                          <div style={{ fontFamily: 'monospace', fontWeight: 700 }}>{p.id}</div>
+                          <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                            {new Date(p.createdAt).toLocaleDateString()}
+                          </div>
+                        </td>
+                        <td>
+                          <div style={{ fontWeight: 700 }}>{pt?.name || p.patientMrn}</div>
+                          <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{p.patientMrn}</div>
+                        </td>
+                        <td>
+                          <div>{p.referredBy || '-'}</div>
+                          <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>{p.diagnosis || '-'}</div>
+                        </td>
+                        <td style={{ fontSize: 12 }}>
+                          {p.items.map((it) => `${it.drugName} × ${it.totalUnits}`).join(', ') || '-'}
+                        </td>
+                        <td>
+                          {paidBill ? (
+                            <div>
+                              <span className="badge flow-badge-DOCTOR">Paid</span>
+                              <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+                                {paidBill.saleId} · ₹{paidBill.totalAmount.toFixed(2)} ({paidBill.paymentMode})
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="badge flow-badge-ALERT">Unpaid</span>
+                          )}
+                        </td>
+                        <td>
+                          {paidBill ? (
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={() => setSelectedSaleId(paidBill.saleId)}
+                            >
+                              View Invoice
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-primary"
+                              onClick={() => {
+                                setTab('E-Prescription');
+                                setSelectedPrescriptionId(p.id);
+                              }}
+                            >
+                              Bill Now →
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {bills.length > 0 && (
         <div className="card no-print">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
@@ -383,6 +480,7 @@ export const BillingPage: React.FC = () => {
                 <th>Patient / Ref</th>
                 <th>Items</th>
                 <th>Payment</th>
+                <th>Bill Status</th>
                 <th>Total</th>
                 <th>Invoice</th>
               </tr>
@@ -397,6 +495,7 @@ export const BillingPage: React.FC = () => {
                     <td>{b.patientName} {b.patientMrn ? `(${b.patientMrn})` : ''}</td>
                     <td>{b.items.map((i) => `${i.brandName} × ${i.billableCount}`).join(', ')}</td>
                     <td>{b.paymentMode}</td>
+                    <td><span className="badge flow-badge-DOCTOR">Paid</span></td>
                     <td style={{ fontWeight: 700 }}>₹{b.totalAmount.toFixed(2)}</td>
                     <td>
                       <button className="btn btn-sm" onClick={() => setSelectedSaleId(b.saleId)}>

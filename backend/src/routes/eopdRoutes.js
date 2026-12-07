@@ -20,6 +20,63 @@ const ALLOWED_CERT_MIME = {
   'image/webp': 'webp',
 };
 
+function normKey(val) {
+  return String(val || '').trim().toLowerCase();
+}
+
+function actorKeysMatch(a, b) {
+  const ka = normKey(a);
+  const kb = normKey(b);
+  if (!ka || !kb) return false;
+  if (ka === kb) return true;
+  const da = ka.replace(/[^0-9]/g, '');
+  const db = kb.replace(/[^0-9]/g, '');
+  return da.length >= 10 && db.length >= 10 && da.slice(-10) === db.slice(-10);
+}
+
+function actorCanEditRecord(user, existing) {
+  if (!user || user.role === 'PATIENT') return false;
+  if (!existing) return true;
+  const owner = existing.createdByUsername || existing.updatedByUsername;
+  if (!owner) return true;
+  return actorKeysMatch(user.username, owner) || actorKeysMatch(user.phoneNumber, owner);
+}
+
+function stampOwnership(incoming, existing, user) {
+  const actorUsername = user?.username || '';
+  const actorName = user?.name || actorUsername;
+  const actorRole = user?.role || 'STAFF';
+  return {
+    ...incoming,
+    createdByUsername: existing?.createdByUsername || actorUsername,
+    createdByName: existing?.createdByName || actorName,
+    createdByRole: existing?.createdByRole || actorRole,
+    updatedByUsername: actorUsername,
+    updatedByName: actorName,
+    updatedByRole: actorRole,
+  };
+}
+
+function resolveDoctorMember(user, staffList) {
+  if (!user || user.role !== 'DOCTOR') return null;
+  const doctors = staffList.filter((s) => s.role === 'DOCTOR');
+  return (
+    doctors.find((d) => user.staffId && d.id === user.staffId) ||
+    doctors.find((d) => d.loginUsername && actorKeysMatch(d.loginUsername, user.username)) ||
+    doctors.find((d) => d.phoneNumber && actorKeysMatch(d.phoneNumber, user.username)) ||
+    doctors.find((d) => normKey(d.name) === normKey(user.name)) ||
+    null
+  );
+}
+
+async function getLatestVisitForMrn(patientMrn) {
+  const [rows] = await pool.query('SELECT data FROM eopd_visits WHERE patient_mrn = ?', [patientMrn]);
+  const list = rows
+    .map((r) => parseJsonCol(r.data))
+    .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+  return list[0] || null;
+}
+
 // Public onboarding registration (unverified pending admin approval)
 router.post('/public/register-staff', async (req, res) => {
   try {
@@ -198,14 +255,23 @@ router.get('/staff/certificates/:file', requireAuth, requirePerm('staff_profiles
 router.post('/patients', requireAuth, requirePerm('patient_profile', 'create'), async (req, res) => {
   try {
     const p = req.body;
+    const [existingRows] = await pool.query('SELECT data FROM eopd_patients WHERE mrn = ? LIMIT 1', [p.mrn]);
+    const existing = existingRows.length > 0 ? parseJsonCol(existingRows[0].data) : null;
+    if (existing && !actorCanEditRecord(req.auth?.user, existing)) {
+      const ownerLabel = existing.createdByName || existing.createdByUsername || 'creator';
+      return res.status(403).json({
+        error: `Read-only record: Only ${ownerLabel} can edit this patient's details.`,
+      });
+    }
+    const stamped = stampOwnership(p, existing, req.auth?.user);
     await pool.query(
       'INSERT INTO eopd_patients (mrn, data) VALUES (?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data)',
-      [p.mrn, JSON.stringify(p)]
+      [stamped.mrn, JSON.stringify(stamped)]
     );
-    await ensurePatientAuthRow(p);
-    res.json({ patients: await fetchAll('eopd_patients') });
+    await ensurePatientAuthRow(stamped);
+    return res.json({ patients: await fetchAll('eopd_patients') });
   } catch (err) {
-    res.status(500).json({ error: String(err) });
+    return res.status(500).json({ error: String(err) });
   }
 });
 
@@ -213,15 +279,24 @@ router.post('/patients/bulk', requireAuth, requirePerm('patient_profile', 'creat
   try {
     const list = Array.isArray(req.body) ? req.body : [];
     for (const p of list) {
+      const [existingRows] = await pool.query('SELECT data FROM eopd_patients WHERE mrn = ? LIMIT 1', [p.mrn]);
+      const existing = existingRows.length > 0 ? parseJsonCol(existingRows[0].data) : null;
+      if (existing && !actorCanEditRecord(req.auth?.user, existing)) {
+        const ownerLabel = existing.createdByName || existing.createdByUsername || 'creator';
+        return res.status(403).json({
+          error: `Read-only record: Only ${ownerLabel} can edit ${p.mrn}.`,
+        });
+      }
+      const stamped = stampOwnership(p, existing, req.auth?.user);
       await pool.query(
         'INSERT INTO eopd_patients (mrn, data) VALUES (?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data)',
-        [p.mrn, JSON.stringify(p)]
+        [stamped.mrn, JSON.stringify(stamped)]
       );
-      await ensurePatientAuthRow(p);
+      await ensurePatientAuthRow(stamped);
     }
-    res.json({ patients: await fetchAll('eopd_patients') });
+    return res.json({ patients: await fetchAll('eopd_patients') });
   } catch (err) {
-    res.status(500).json({ error: String(err) });
+    return res.status(500).json({ error: String(err) });
   }
 });
 
@@ -235,13 +310,60 @@ router.post('/visits', requireAuth, (req, res, next) => {
 }, async (req, res) => {
   try {
     const v = req.body;
+    const user = req.auth?.user;
+    const [existingRows] = await pool.query('SELECT data FROM eopd_visits WHERE id = ? LIMIT 1', [v.id]);
+    const existing = existingRows.length > 0 ? parseJsonCol(existingRows[0].data) : null;
+
+    if (user?.role === 'PHARMACIST' && existing) {
+      const completed = { ...existing, stage: 'Completed' };
+      await pool.query(
+        'INSERT INTO eopd_visits (id, patient_mrn, data) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE patient_mrn = VALUES(patient_mrn), data = VALUES(data)',
+        [completed.id, completed.patientMrn, JSON.stringify(completed)]
+      );
+      return res.json({ visits: await fetchAll('eopd_visits') });
+    }
+
+    if (existing && user?.role === 'DOCTOR') {
+      const staffList = await fetchAll('eopd_staff');
+      const doctorMember = resolveDoctorMember(user, staffList);
+      if (!doctorMember || existing.assignedDoctorId !== doctorMember.id) {
+        const assignedDoc = staffList.find((s) => s.id === existing.assignedDoctorId);
+        return res.status(403).json({
+          error: `Only the assigned doctor (${assignedDoc?.name || existing.assignedDoctorId}) can attend this visit.`,
+        });
+      }
+      const latest = await getLatestVisitForMrn(existing.patientMrn);
+      if (latest && latest.id !== existing.id && latest.assignedDoctorId !== doctorMember.id) {
+        const latestDoc = staffList.find((s) => s.id === latest.assignedDoctorId);
+        return res.status(403).json({
+          error: `Patient is currently assigned to ${latestDoc?.name || latest.assignedDoctorId}. Previous doctors cannot attend after reassignment.`,
+        });
+      }
+    }
+
+    const vitalsChanged =
+      existing &&
+      (Number(v.tempF) !== Number(existing.tempF) ||
+        Number(v.spo2) !== Number(existing.spo2) ||
+        Number(v.pr) !== Number(existing.pr) ||
+        String(v.bp) !== String(existing.bp) ||
+        String(v.complaints) !== String(existing.complaints));
+
+    if (vitalsChanged && !actorCanEditRecord(user, existing)) {
+      const ownerLabel = existing.createdByName || existing.createdByUsername || 'creator';
+      return res.status(403).json({
+        error: `Read-only vitals: Only ${ownerLabel} can edit recorded vitals/complaints.`,
+      });
+    }
+
+    const stamped = stampOwnership(v, existing, user);
     await pool.query(
       'INSERT INTO eopd_visits (id, patient_mrn, data) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE patient_mrn = VALUES(patient_mrn), data = VALUES(data)',
-      [v.id, v.patientMrn, JSON.stringify(v)]
+      [stamped.id, stamped.patientMrn, JSON.stringify(stamped)]
     );
-    res.json({ visits: await fetchAll('eopd_visits') });
+    return res.json({ visits: await fetchAll('eopd_visits') });
   } catch (err) {
-    res.status(500).json({ error: String(err) });
+    return res.status(500).json({ error: String(err) });
   }
 });
 
@@ -322,22 +444,70 @@ router.delete('/lab-catalog/:id', requireAuth, requirePerm('lab_tests_catalog', 
 router.post('/prescriptions', requireAuth, requirePerm('e_prescription', 'create'), async (req, res) => {
   try {
     const rx = req.body;
+    const user = req.auth?.user;
+    const staffList = await fetchAll('eopd_staff');
+    const doctorMember = resolveDoctorMember(user, staffList);
+
+    const [visitRows] = await pool.query('SELECT data FROM eopd_visits WHERE id = ? LIMIT 1', [rx.visitId]);
+    if (visitRows.length > 0) {
+      const targetVisit = parseJsonCol(visitRows[0].data);
+      if (!doctorMember || targetVisit.assignedDoctorId !== doctorMember.id) {
+        const assignedDoc = staffList.find((s) => s.id === targetVisit.assignedDoctorId);
+        return res.status(403).json({
+          error: `Only the assigned doctor (${assignedDoc?.name || targetVisit.assignedDoctorId}) can attend and prescribe for this visit.`,
+        });
+      }
+      const latest = await getLatestVisitForMrn(targetVisit.patientMrn);
+      if (latest && latest.id !== targetVisit.id && latest.assignedDoctorId !== doctorMember.id) {
+        const latestDoc = staffList.find((s) => s.id === latest.assignedDoctorId);
+        return res.status(403).json({
+          error: `Patient is currently assigned to ${latestDoc?.name || latest.assignedDoctorId}. Previous doctors cannot attend after reassignment.`,
+        });
+      }
+    }
+
+    const [existingRxRows] = await pool.query('SELECT data FROM eopd_prescriptions WHERE id = ? LIMIT 1', [rx.id]);
+    const existingRx = existingRxRows.length > 0 ? parseJsonCol(existingRxRows[0].data) : null;
+    if (existingRx && !actorCanEditRecord(user, existingRx)) {
+      const ownerLabel = existingRx.createdByName || existingRx.referredBy || 'creator';
+      return res.status(403).json({
+        error: `Read-only E-Prescription: Only ${ownerLabel} can edit this prescription.`,
+      });
+    }
+
+    const stamped = stampOwnership(
+      {
+        ...rx,
+        doctorId: doctorMember?.id || rx.doctorId,
+        referredBy: doctorMember?.name || rx.referredBy,
+      },
+      existingRx,
+      user
+    );
     await pool.query(
       'INSERT INTO eopd_prescriptions (id, visit_id, patient_mrn, data) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE visit_id = VALUES(visit_id), patient_mrn = VALUES(patient_mrn), data = VALUES(data)',
-      [rx.id, rx.visitId, rx.patientMrn, JSON.stringify(rx)]
+      [stamped.id, stamped.visitId, stamped.patientMrn, JSON.stringify(stamped)]
     );
-    res.json({ prescriptions: await fetchAll('eopd_prescriptions') });
+    return res.json({ prescriptions: await fetchAll('eopd_prescriptions') });
   } catch (err) {
-    res.status(500).json({ error: String(err) });
+    return res.status(500).json({ error: String(err) });
   }
 });
 
 router.delete('/prescriptions/:id', requireAuth, requirePerm('e_prescription', 'delete'), async (req, res) => {
   try {
+    const [existingRxRows] = await pool.query('SELECT data FROM eopd_prescriptions WHERE id = ? LIMIT 1', [req.params.id]);
+    const existingRx = existingRxRows.length > 0 ? parseJsonCol(existingRxRows[0].data) : null;
+    if (existingRx && !actorCanEditRecord(req.auth?.user, existingRx)) {
+      const ownerLabel = existingRx.createdByName || existingRx.referredBy || 'creator';
+      return res.status(403).json({
+        error: `Read-only E-Prescription: Only ${ownerLabel} can delete this prescription.`,
+      });
+    }
     await pool.query('DELETE FROM eopd_prescriptions WHERE id = ?', [req.params.id]);
-    res.json({ prescriptions: await fetchAll('eopd_prescriptions') });
+    return res.json({ prescriptions: await fetchAll('eopd_prescriptions') });
   } catch (err) {
-    res.status(500).json({ error: String(err) });
+    return res.status(500).json({ error: String(err) });
   }
 });
 

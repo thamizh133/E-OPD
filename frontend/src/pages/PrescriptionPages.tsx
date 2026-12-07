@@ -1,17 +1,27 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Eye, FileText, Plus, Printer, Trash2 } from '../components/Icons';
 import { useEopd } from '../context/EopdContext';
 import { canCreate, canDelete } from '../data/rbac';
 import { Barcode } from '../components/Barcode';
-import { computeBmi } from '../utils/clinical';
+import { CenterModal } from '../components/CenterModal';
+import { useConfirm } from '../components/ConfirmDialog';
+import {
+  canActorEditRecord,
+  canDoctorAttendVisit,
+  computeBmi,
+  formatShortClinicalDate,
+  getLoggedInDoctor,
+} from '../utils/clinical';
 import { PrescriptionMedicineRow } from '../types/eopd';
 
 export const EPrescriptionGenerationPage: React.FC = () => {
   const {
+    loggedInUser,
     currentRole,
     clinic,
     patients,
     visits,
+    prescriptions,
     staff,
     inventory,
     labCatalog,
@@ -21,12 +31,25 @@ export const EPrescriptionGenerationPage: React.FC = () => {
     navigate,
   } = useEopd();
 
-  const allowed = canCreate(currentRole, 'e_prescription');
+  const baseAllowed = canCreate(currentRole, 'e_prescription');
   const drugInventory = inventory.filter((i) => i.category === 'Drugs');
-  const visit = visits.find((v) => v.id === selectedVisitId) || visits[0];
-  const patient = patients.find((p) => p.mrn === visit?.patientMrn);
   const doctors = staff.filter((s) => s.role === 'DOCTOR');
-  const doctor = doctors.find((d) => d.id === visit?.assignedDoctorId) || doctors[0];
+  const loggedInDoctor = getLoggedInDoctor(loggedInUser, staff);
+
+  const sortedVisits = [...visits].sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+  const myDefaultVisit = loggedInDoctor
+    ? sortedVisits.find((v) => canDoctorAttendVisit(loggedInUser, staff, v, visits).allowed)
+    : undefined;
+  const visit = sortedVisits.find((v) => v.id === selectedVisitId) || myDefaultVisit || sortedVisits[0];
+  const patient = patients.find((p) => p.mrn === visit?.patientMrn);
+  const doctor = doctors.find((d) => d.id === visit?.assignedDoctorId) || loggedInDoctor || doctors[0];
+
+  const attendance = canDoctorAttendVisit(loggedInUser, staff, visit, visits);
+  const existingRxForVisit = visit ? prescriptions.find((r) => r.visitId === visit.id) : undefined;
+  const rxEditableByActor = !existingRxForVisit || canActorEditRecord(loggedInUser, existingRxForVisit);
+  const allowed = baseAllowed && attendance.allowed && rxEditableByActor;
 
   const [complaints, setComplaints] = useState(visit?.complaints || '');
   const [clinicalFindings, setClinicalFindings] = useState('');
@@ -38,6 +61,10 @@ export const EPrescriptionGenerationPage: React.FC = () => {
   const [followUpDate, setFollowUpDate] = useState('');
   const [labTestMode, setLabTestMode] = useState<'Grouped' | 'Individual'>('Grouped');
   const [labTestsRequested, setLabTestsRequested] = useState<string[]>([]);
+
+  useEffect(() => {
+    setComplaints(visit?.complaints || '');
+  }, [visit?.id, visit?.complaints]);
 
   const [rows, setRows] = useState<PrescriptionMedicineRow[]>([
     {
@@ -113,9 +140,22 @@ export const EPrescriptionGenerationPage: React.FC = () => {
           <span className="badge flow-badge-DOCTOR">DOCTOR</span>
         </div>
 
-        {!allowed && (
+        {!baseAllowed && (
           <div className="badge flow-badge-ALERT" style={{ padding: '8px 12px', borderRadius: 8, marginBottom: 12 }}>
             Only a Doctor can generate or edit prescriptions.
+          </div>
+        )}
+
+        {baseAllowed && !attendance.allowed && (
+          <div className="badge flow-badge-ALERT" style={{ padding: '8px 12px', borderRadius: 8, marginBottom: 12, whiteSpace: 'normal' }}>
+            {attendance.reason || 'Only the assigned doctor can attend this visit.'}
+          </div>
+        )}
+
+        {baseAllowed && attendance.allowed && existingRxForVisit && !rxEditableByActor && (
+          <div className="badge flow-badge-ALERT" style={{ padding: '8px 12px', borderRadius: 8, marginBottom: 12, whiteSpace: 'normal' }}>
+            Read Only: E-Prescription {existingRxForVisit.id} was created by{' '}
+            {existingRxForVisit.createdByName || existingRxForVisit.referredBy || 'another doctor'}.
           </div>
         )}
 
@@ -125,11 +165,14 @@ export const EPrescriptionGenerationPage: React.FC = () => {
             <div className="field">
               <label>Select Active Visit</label>
               <select value={visit?.id || ''} onChange={(e) => setSelectedVisitId(e.target.value)}>
-                {visits.map((v) => {
+                {sortedVisits.map((v) => {
                   const p = patients.find((pt) => pt.mrn === v.patientMrn);
+                  const d = staff.find((s) => s.id === v.assignedDoctorId);
+                  const att = canDoctorAttendVisit(loggedInUser, staff, v, visits);
                   return (
                     <option key={v.id} value={v.id}>
-                      {v.id} — {p?.name} ({v.patientMrn})
+                      {v.id} ({formatShortClinicalDate(v.createdAt)}) — {p?.name || v.patientMrn} · Dr: {d?.name || v.assignedDoctorId}{' '}
+                      {currentRole === 'DOCTOR' ? (att.allowed ? '[Your Patient]' : '[Locked]') : ''}
                     </option>
                   );
                 })}
@@ -422,12 +465,14 @@ export const EPrescriptionGenerationPage: React.FC = () => {
 
 export const EPrescriptionViewPage: React.FC = () => {
   const {
+    loggedInUser,
     currentRole,
     clinic,
     prescriptions,
     patients,
     visits,
     staff,
+    bills,
     globalSearch,
     selectedPrescriptionId,
     setSelectedPrescriptionId,
@@ -438,6 +483,7 @@ export const EPrescriptionViewPage: React.FC = () => {
   const [previewId, setPreviewId] = useState<string | null>(selectedPrescriptionId || null);
   const canGen = canCreate(currentRole, 'e_prescription');
   const canDel = canDelete(currentRole, 'e_prescription');
+  const confirm = useConfirm();
 
   const q = globalSearch.trim().toLowerCase();
   const filtered = prescriptions.filter((p) => {
@@ -474,6 +520,7 @@ export const EPrescriptionViewPage: React.FC = () => {
                 <th>Diagnosis</th>
                 <th>Doctor</th>
                 <th>Medicines / Lab</th>
+                <th>Bill Status</th>
                 <th>Action</th>
               </tr>
             </thead>
@@ -481,9 +528,9 @@ export const EPrescriptionViewPage: React.FC = () => {
               {filtered.map((p) => {
                 const pt = patients.find((x) => x.mrn === p.patientMrn);
                 const doc = staff.find((s) => s.id === p.doctorId);
-                const isSelected = rx?.id === p.id;
+                const paidBill = bills.find((b) => b.prescriptionId === p.id);
                 return (
-                  <tr key={p.id} style={{ background: isSelected ? 'var(--bg-muted)' : undefined }}>
+                  <tr key={p.id}>
                     <td>
                       <div style={{ fontFamily: 'monospace', fontWeight: 700 }}>{p.id}</div>
                       <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
@@ -508,6 +555,18 @@ export const EPrescriptionViewPage: React.FC = () => {
                       )}
                     </td>
                     <td>
+                      {paidBill ? (
+                        <div>
+                          <span className="badge flow-badge-DOCTOR">Paid</span>
+                          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+                            ₹{paidBill.totalAmount.toFixed(2)} ({paidBill.paymentMode})
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="badge flow-badge-ALERT">Unpaid</span>
+                      )}
+                    </td>
+                    <td>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         <button
                           className="btn btn-sm"
@@ -518,10 +577,17 @@ export const EPrescriptionViewPage: React.FC = () => {
                         >
                           <Eye size={12} /> View / Print
                         </button>
-                        {canDel && (
+                        {canDel && canActorEditRecord(loggedInUser, p) && (
                           <button
                             className="btn btn-sm btn-danger"
-                            onClick={() => {
+                            onClick={async () => {
+                              const ok = await confirm({
+                                title: 'Delete E-Prescription',
+                                message: `Delete E-Prescription ${p.id} for ${pt?.name || p.patientMrn}?`,
+                                confirmLabel: 'Delete E-Rx',
+                                variant: 'danger',
+                              });
+                              if (!ok) return;
                               deletePrescription(p.id);
                               if (previewId === p.id) setPreviewId(null);
                             }}
@@ -536,7 +602,7 @@ export const EPrescriptionViewPage: React.FC = () => {
               })}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                  <td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
                     No E-Prescriptions found.
                   </td>
                 </tr>
@@ -546,31 +612,50 @@ export const EPrescriptionViewPage: React.FC = () => {
         </div>
       </div>
 
-      {rx && (
-        <>
-          <div className="card no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-            <div>
-              <strong style={{ fontSize: 14 }}>Preview: {rx.id}</strong>
-              {rx.surgicalIntervention && (
-                <span className="badge flow-badge-ALERT" style={{ marginLeft: 8 }}>SURGICAL INTERVENTION</span>
-              )}
-            </div>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+      <CenterModal
+        open={Boolean(rx)}
+        printable
+        maxWidth={880}
+        title={rx ? `E-Prescription · ${rx.id}` : 'E-Prescription'}
+        badge={
+          rx?.surgicalIntervention ? (
+            <span className="badge flow-badge-ALERT">SURGICAL INTERVENTION</span>
+          ) : undefined
+        }
+        onClose={() => {
+          setPreviewId(null);
+          setSelectedPrescriptionId('');
+        }}
+      >
+        {rx && (
+          <>
+            <div className="no-print" style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
               <button className="btn btn-sm btn-primary" onClick={() => window.print()}>
                 <Printer size={14} /> Print E-Prescription
               </button>
               {canCreate(currentRole, 'billing') && (
-                <button className="btn btn-sm flow-badge-PHARMACIST" onClick={() => navigate('Billing_Page')}>
+                <button
+                  className="btn btn-sm flow-badge-PHARMACIST"
+                  onClick={() => {
+                    setPreviewId(null);
+                    navigate('Billing_Page');
+                  }}
+                >
                   Send to Pharmacy Billing →
                 </button>
               )}
-              <button className="btn btn-sm" onClick={() => setPreviewId(null)}>
+              <button
+                className="btn btn-sm"
+                onClick={() => {
+                  setPreviewId(null);
+                  setSelectedPrescriptionId('');
+                }}
+              >
                 Close
               </button>
             </div>
-          </div>
 
-          <div className="print-sheet">
+            <div className="print-sheet">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #0f172a', paddingBottom: 12, marginBottom: 14 }}>
           <div>
             <div style={{ fontWeight: 800, fontSize: 16, color: '#0369a1' }}>{doctor?.name}</div>
@@ -675,8 +760,9 @@ export const EPrescriptionViewPage: React.FC = () => {
           <div style={{ fontSize: 12 }}>{doctor?.degree}</div>
         </div>
       </div>
-        </>
-      )}
+          </>
+        )}
+      </CenterModal>
     </div>
   );
 };
