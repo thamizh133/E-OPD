@@ -13,7 +13,7 @@ export const RBAC_MATRIX = {
   },
   DOCTOR: {
     clinic: 'READ',
-    staff_profiles: 'CRU',
+    staff_profiles: 'NONE',
     patient_profile: 'CRUD',
     patient_vitals: 'CRUD',
     patient_triage: 'CRUD',
@@ -25,7 +25,7 @@ export const RBAC_MATRIX = {
   },
   NURSE: {
     clinic: 'READ',
-    staff_profiles: 'READ',
+    staff_profiles: 'NONE',
     patient_profile: 'CRU',
     patient_vitals: 'CRU',
     patient_triage: 'CRU',
@@ -37,7 +37,7 @@ export const RBAC_MATRIX = {
   },
   LAB_TECH: {
     clinic: 'READ',
-    staff_profiles: 'READ',
+    staff_profiles: 'NONE',
     patient_profile: 'READ',
     patient_vitals: 'NONE',
     patient_triage: 'NONE',
@@ -49,7 +49,7 @@ export const RBAC_MATRIX = {
   },
   PHARMACIST: {
     clinic: 'READ',
-    staff_profiles: 'READ',
+    staff_profiles: 'NONE',
     patient_profile: 'READ',
     patient_vitals: 'NONE',
     patient_triage: 'NONE',

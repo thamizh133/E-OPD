@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Edit3, Eye, FlaskConical, Plus, Printer, Trash2 } from '../components/Icons';
 import { useEopd } from '../context/EopdContext';
 import { canCreate, canDelete } from '../data/rbac';
@@ -246,16 +246,28 @@ export const LabReportEntryPage: React.FC = () => {
 };
 
 export const LabReportCreatePage: React.FC = () => {
-  const { currentRole, labReports, patients, selectedLabReportId, saveLabReport, navigate } = useEopd();
-  const report = labReports.find((r) => r.id === selectedLabReportId) || labReports[0];
+  const { currentRole, labReports, patients, selectedLabReportId, setSelectedLabReportId, saveLabReport, navigate } = useEopd();
+  const requestedReports = labReports.filter((r) => r.status === 'Requested' || r.status === 'Sample_Collected');
+
+  const report =
+    requestedReports.find((r) => r.id === selectedLabReportId) ||
+    requestedReports[0] ||
+    null;
   const allowed = canCreate(currentRole, 'lab_report');
 
-  const [draft, setDraft] = useState<LabReport | null>(report || null);
+  const [draft, setDraft] = useState<LabReport | null>(report);
+
+  useEffect(() => {
+    setDraft(report);
+  }, [report?.id]);
 
   if (!draft) {
     return (
       <div className="card">
-        <p>No lab report selected.</p>
+        <h2 style={{ margin: '0 0 6px', fontSize: 18 }}>Create Lab Report</h2>
+        <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-secondary)' }}>
+          No pending requested patients found. Lab test requests appear here once ordered in an E-Prescription.
+        </p>
         <button className="btn btn-primary" onClick={() => navigate('Lab_Report_Entry_Page')}>
           Go to Lab Requests
         </button>
@@ -287,6 +299,28 @@ export const LabReportCreatePage: React.FC = () => {
           </p>
         </div>
         <span className="badge flow-badge-LAB_TECH">LAB TECH</span>
+      </div>
+
+      <div className="field" style={{ marginBottom: 14 }}>
+        <label>Select Requested Patient &amp; Lab Test<span className="req">*</span></label>
+        <select
+          value={draft.id}
+          onChange={(e) => {
+            const nextId = e.target.value;
+            setSelectedLabReportId(nextId);
+            const nextRep = requestedReports.find((r) => r.id === nextId) || null;
+            setDraft(nextRep);
+          }}
+        >
+          {requestedReports.map((rep) => {
+            const p = patients.find((item) => item.mrn === rep.patientMrn);
+            return (
+              <option key={rep.id} value={rep.id}>
+                {p?.name || rep.patientMrn} ({rep.patientMrn}) — {rep.testName} [{rep.status.replace(/_/g, ' ')}]
+              </option>
+            );
+          })}
+        </select>
       </div>
 
       <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
