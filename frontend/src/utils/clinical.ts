@@ -1,4 +1,4 @@
-import { EPrescription, LabReport, Patient, Role, StaffMember, VisitEntry } from '../types/eopd';
+import { BillRecord, EPrescription, LabReport, Patient, Role, StaffMember, VisitEntry } from '../types/eopd';
 
 export function computeBmi(weightKg: number, heightCm: number): { bmi: number; category: string } {
   if (!weightKg || !heightCm || heightCm <= 0) {
@@ -70,6 +70,26 @@ const TRACKED_SYMPTOMS = [
   'rash',
 ];
 
+export function isLabFeePaidForReport(report: LabReport, bills: BillRecord[]): boolean {
+  const targetTest = report.testName.trim().toLowerCase();
+  return bills.some((b) => {
+    const declined = (b.declinedLabTests || []).some((t) => t.trim().toLowerCase() === targetTest);
+    if (declined) return false;
+    if (Boolean(report.prescriptionId) && b.prescriptionId === report.prescriptionId) {
+      return true;
+    }
+    return (
+      Boolean(report.patientMrn) &&
+      b.patientMrn === report.patientMrn &&
+      b.items.some(
+        (it) =>
+          it.category === 'Lab Test' &&
+          (it.brandName || it.productName || '').trim().toLowerCase() === targetTest
+      )
+    );
+  });
+}
+
 export function isLabReportReady(status?: LabReport['status'] | string): boolean {
   return status === 'Reported' || status === 'Completed' || status === 'Printed';
 }
@@ -85,6 +105,20 @@ export function formatShortClinicalDate(iso?: string): string {
   const dt = new Date(iso);
   if (Number.isNaN(dt.getTime())) return iso;
   return dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+export function formatClinicalDateTime(iso?: string): string {
+  if (!iso) return '-';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return iso;
+  return dt.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
 }
 
 export interface ActorIdentity {

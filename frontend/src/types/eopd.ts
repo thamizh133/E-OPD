@@ -307,6 +307,7 @@ export interface BillRecord {
   previousBalance: number;
   totalAmount: number;
   paymentMode: 'Cash' | 'UPI';
+  declinedLabTests?: string[];
   createdAt: string;
 }
 

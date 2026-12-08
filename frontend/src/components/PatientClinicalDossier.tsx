@@ -21,6 +21,7 @@ import {
   canActorEditRecord,
   canDoctorAttendVisit,
   computeBmi,
+  formatClinicalDateTime,
   formatLabStatusLabel,
   formatShortClinicalDate,
   isLabReportReady,
@@ -165,7 +166,7 @@ export const PatientClinicalDossier: React.FC<PatientClinicalDossierProps> = ({
         rows.push({
           key: `rx-${rx.id}-${idx}`,
           dateIso: rx.createdAt,
-          dateLabel: formatShortClinicalDate(rx.createdAt),
+          dateLabel: formatClinicalDateTime(rx.createdAt),
           source: 'Prescribed (E-Rx)',
           medicineName: `${item.drugName}${item.strength ? ` (${item.strength})` : ''}`,
           details: `${item.formType} · ${dose} · ${item.dietPreference} · ${item.durationDays}d · Qty ${item.totalUnits}${
@@ -184,7 +185,7 @@ export const PatientClinicalDossier: React.FC<PatientClinicalDossierProps> = ({
         rows.push({
           key: `bill-${bill.saleId}-${idx}`,
           dateIso: bill.createdAt,
-          dateLabel: formatShortClinicalDate(bill.createdAt),
+          dateLabel: formatClinicalDateTime(bill.createdAt),
           source: 'Dispensed (Pharmacy Bill)',
           medicineName: `${item.brandName || item.productName}`,
           details: `Dispensed Qty: ${item.billableCount}${
@@ -224,7 +225,7 @@ export const PatientClinicalDossier: React.FC<PatientClinicalDossierProps> = ({
               <span style={{ fontSize: 12, fontFamily: 'monospace', color: 'var(--text-muted)', fontWeight: 700 }}>
                 {patient.mrn}
               </span>
-              <span className="badge">Registered {formatShortClinicalDate(patient.createdAt)}</span>
+              <span className="badge">Registered {formatClinicalDateTime(patient.createdAt)}</span>
               {recordOwnerLabel && (
                 <span className="badge">
                   {canEditThisPatient ? `Owner: ${recordOwnerLabel} (Editable)` : `Read Only · Created by ${recordOwnerLabel}`}
@@ -309,7 +310,7 @@ export const PatientClinicalDossier: React.FC<PatientClinicalDossierProps> = ({
                   {latestAssignedDoc?.name || latestVisit.assignedDoctorId || 'Unassigned'}
                 </strong>
                 <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                  Visit {latestVisit.id} ({formatShortClinicalDate(latestVisit.createdAt)})
+                  Visit {latestVisit.id} ({formatClinicalDateTime(latestVisit.createdAt)})
                 </div>
               </>
             ) : (
@@ -553,7 +554,7 @@ export const PatientClinicalDossier: React.FC<PatientClinicalDossierProps> = ({
                   {/* Summary Row (Shown First: Date, Doctor Attended, Diagnosis) */}
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <strong style={{ fontSize: 15 }}>{formatShortClinicalDate(v.createdAt)}</strong>
+                      <strong style={{ fontSize: 15 }}>{formatClinicalDateTime(v.createdAt)}</strong>
                       <span style={{ fontSize: 12, fontFamily: 'monospace', color: 'var(--text-muted)' }}>{v.id}</span>
                       <span className={`badge ${v.triagePriority === 'Urgent' ? 'flow-badge-ALERT' : ''}`}>
                         {v.triagePriority === 'Urgent' && <AlertTriangle size={11} />}
@@ -568,8 +569,8 @@ export const PatientClinicalDossier: React.FC<PatientClinicalDossierProps> = ({
 
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: 8 }}>
                     <div style={subCardStyle}>
-                      <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>Visit Date</div>
-                      <strong style={{ display: 'block', marginTop: 2 }}>{formatShortClinicalDate(v.createdAt)}</strong>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>Visit Date &amp; Time</div>
+                      <strong style={{ display: 'block', marginTop: 2 }}>{formatClinicalDateTime(v.createdAt)}</strong>
                     </div>
                     <div style={subCardStyle}>
                       <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>Attended By (Doctor)</div>
@@ -666,6 +667,7 @@ export const PatientClinicalDossier: React.FC<PatientClinicalDossierProps> = ({
                               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                                 <strong>Diagnosis: {rx.diagnosis || '-'}</strong>
                                 <span className="badge">{rx.id}</span>
+                                <span className="badge">{formatClinicalDateTime(rx.createdAt)}</span>
                                 {rx.surgicalIntervention && (
                                   <span className="badge flow-badge-ALERT">Surgical Intervention</span>
                                 )}
@@ -744,6 +746,10 @@ export const PatientClinicalDossier: React.FC<PatientClinicalDossierProps> = ({
                               <div style={{ color: 'var(--text-secondary)', fontSize: 12, marginTop: 4 }}>
                                 MLT: {lab.mltName || '-'} · Dr: {lab.doctorName || lab.referredByDoctor}
                               </div>
+                              <div style={{ color: 'var(--text-muted)', fontSize: 11.5, marginTop: 2 }}>
+                                {lab.sampleCollectedTime ? `Sample: ${formatClinicalDateTime(lab.sampleCollectedTime)}` : 'Sample: Pending'}
+                                {lab.reportedTime ? ` · Completed: ${formatClinicalDateTime(lab.reportedTime)}` : ''}
+                              </div>
                               {lab.results.length > 0 && (
                                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 6, marginTop: 6 }}>
                                   {lab.results.map((r, ri) => (
@@ -779,7 +785,10 @@ export const PatientClinicalDossier: React.FC<PatientClinicalDossierProps> = ({
                             <div key={bill.saleId} style={outlinedCardStyle}>
                               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                                 <strong>Pharmacy Bill {bill.saleId}</strong>
-                                <span className="badge">₹{bill.totalAmount.toFixed(2)} ({bill.paymentMode})</span>
+                                <span className="badge flow-badge-DOCTOR">Paid · ₹{bill.totalAmount.toFixed(2)} ({bill.paymentMode})</span>
+                              </div>
+                              <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                                Billed: {formatClinicalDateTime(bill.createdAt)}
                               </div>
                               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 6, marginTop: 6 }}>
                                 {bill.items.map((it, bi) => (
@@ -875,7 +884,7 @@ export const PatientClinicalDossier: React.FC<PatientClinicalDossierProps> = ({
                       <span className="badge">{formatLabStatusLabel(rep.status)}</span>
                     </div>
                     <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
-                      {formatShortClinicalDate(rep.reportedTime || rep.sampleCollectedTime)} · Dr: {rep.referredByDoctor || '-'}
+                      {formatClinicalDateTime(rep.reportedTime || rep.sampleCollectedTime)} · Dr: {rep.referredByDoctor || '-'}
                     </div>
                     <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>
                       {isLabSelected ? 'Selected · Click to collapse' : 'Click card to view lab results'}
@@ -887,6 +896,10 @@ export const PatientClinicalDossier: React.FC<PatientClinicalDossierProps> = ({
                       >
                         <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
                           {rep.id} · Barcode: {rep.barcode} · MLT: {rep.mltName || '-'}
+                        </div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                          {rep.sampleCollectedTime ? `Sample: ${formatClinicalDateTime(rep.sampleCollectedTime)}` : 'Sample: Pending'}
+                          {rep.reportedTime ? ` · Completed: ${formatClinicalDateTime(rep.reportedTime)}` : ''}
                         </div>
                         {rep.results.length > 0 && (
                           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 6, marginTop: 6 }}>
@@ -953,7 +966,7 @@ export const PatientClinicalDossier: React.FC<PatientClinicalDossierProps> = ({
                       <span className="badge">{bill.billType}</span>
                     </div>
                     <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
-                      {formatShortClinicalDate(bill.createdAt)} · {bill.paymentMode} · <b>₹{bill.totalAmount.toFixed(2)}</b>
+                      {formatClinicalDateTime(bill.createdAt)} · {bill.paymentMode} · <b>₹{bill.totalAmount.toFixed(2)}</b>
                     </div>
                     <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>
                       {isBillSelected ? 'Selected · Click to collapse' : 'Click card to view billed items'}

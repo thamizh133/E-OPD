@@ -521,13 +521,49 @@ router.post('/lab-reports', requireAuth, (req, res, next) => {
 }, async (req, res) => {
   try {
     const rep = req.body;
+    const role = req.auth?.user?.role;
+    const isDoctorRequest = role === 'DOCTOR' && rep?.status === 'Requested';
+    if (!isDoctorRequest) {
+      const [existingRows] = await pool.query('SELECT data FROM eopd_lab_reports WHERE id = ? LIMIT 1', [rep.id]);
+      const existing = existingRows.length > 0 ? parseJsonCol(existingRows[0].data) : null;
+      const alreadyReady =
+        existing && ['Reported', 'Completed', 'Printed'].includes(String(existing.status || ''));
+      if (!alreadyReady) {
+        const allBills = await fetchAll('eopd_bills');
+        const targetTest = String(rep.testName || '').trim().toLowerCase();
+        const paid = allBills.some((b) => {
+          const declined =
+            Array.isArray(b.declinedLabTests) &&
+            b.declinedLabTests.some((t) => String(t || '').trim().toLowerCase() === targetTest);
+          if (declined) return false;
+          if (rep.prescriptionId && b.prescriptionId === rep.prescriptionId) {
+            return true;
+          }
+          return (
+            Boolean(rep.patientMrn) &&
+            b.patientMrn === rep.patientMrn &&
+            Array.isArray(b.items) &&
+            b.items.some(
+              (it) =>
+                it.category === 'Lab Test' &&
+                String(it.brandName || it.productName || '').trim().toLowerCase() === targetTest
+            )
+          );
+        });
+        if (!paid) {
+          return res.status(403).json({
+            error: 'Lab fee unpaid: Patient must pay the bill at Pharmacy & Billing before sample collection or lab result entry.',
+          });
+        }
+      }
+    }
     await pool.query(
       'INSERT INTO eopd_lab_reports (id, prescription_id, patient_mrn, data) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE prescription_id = VALUES(prescription_id), patient_mrn = VALUES(patient_mrn), data = VALUES(data)',
       [rep.id, rep.prescriptionId, rep.patientMrn, JSON.stringify(rep)]
     );
-    res.json({ labReports: await fetchAll('eopd_lab_reports') });
+    return res.json({ labReports: await fetchAll('eopd_lab_reports') });
   } catch (err) {
-    res.status(500).json({ error: String(err) });
+    return res.status(500).json({ error: String(err) });
   }
 });
 

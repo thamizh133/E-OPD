@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Edit3, Eye, FlaskConical, Plus, Printer, Trash2 } from '../components/Icons';
+import { Edit3, Eye, FlaskConical, Plus, Printer, Search, Trash2 } from '../components/Icons';
 import { CenterModal } from '../components/CenterModal';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useEopd } from '../context/EopdContext';
 import { canCreate, canDelete } from '../data/rbac';
 import { Barcode } from '../components/Barcode';
-import { formatLabStatusLabel, isLabReportReady } from '../utils/clinical';
+import { formatLabStatusLabel, isLabFeePaidForReport, isLabReportReady } from '../utils/clinical';
 import { LabReport, LabResultRow } from '../types/eopd';
 
 export const LabReportEntryPage: React.FC = () => {
@@ -14,6 +14,8 @@ export const LabReportEntryPage: React.FC = () => {
     labReports,
     labCatalog,
     patients,
+    bills,
+    globalSearch,
     setSelectedLabReportId,
     saveLabReport,
     upsertLabCatalogItem,
@@ -25,6 +27,27 @@ export const LabReportEntryPage: React.FC = () => {
   const canCrudCatalog = canCreate(currentRole, 'lab_tests_catalog');
   const canDelCatalog = canDelete(currentRole, 'lab_tests_catalog');
   const confirm = useConfirm();
+
+  const [labTab, setLabTab] = useState<'UPCOMING' | 'COMPLETED' | 'ALL'>('UPCOMING');
+  const [labSearch, setLabSearch] = useState('');
+
+  const q = (labSearch || globalSearch).trim().toLowerCase();
+  const matchingReports = labReports.filter((rep) => {
+    if (!q) return true;
+    const pt = patients.find((p) => p.mrn === rep.patientMrn);
+    return `${rep.id} ${rep.patientMrn} ${pt?.name || ''} ${rep.testName} ${rep.referredByDoctor} ${rep.barcode} ${rep.status}`
+      .toLowerCase()
+      .includes(q);
+  });
+
+  const upcomingReports = matchingReports.filter((rep) => !isLabReportReady(rep.status));
+  const completedReports = matchingReports.filter((rep) => isLabReportReady(rep.status));
+  const displayedReports =
+    labTab === 'UPCOMING' ? upcomingReports : labTab === 'COMPLETED' ? completedReports : matchingReports;
+
+  const unpaidLabCount = labReports.filter(
+    (rep) => !isLabFeePaidForReport(rep, bills) && !isLabReportReady(rep.status)
+  ).length;
 
   const [editTest, setEditTest] = useState<{
     id: string;
@@ -95,26 +118,71 @@ export const LabReportEntryPage: React.FC = () => {
               Review lab test requests from E-Prescriptions and record or update test reports.
             </p>
           </div>
-          <span className="badge flow-badge-LAB_TECH">
-            <FlaskConical size={12} /> LAB TECHNICIAN
-          </span>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            {unpaidLabCount > 0 && (
+              <span className="badge flow-badge-ALERT">
+                Need to Pay (Pharmacy): {unpaidLabCount}
+              </span>
+            )}
+            <span className="badge flow-badge-LAB_TECH">
+              <FlaskConical size={12} /> LAB TECHNICIAN
+            </span>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 12 }}>
+          <div style={{ position: 'relative', flex: '1 1 260px', maxWidth: 380 }}>
+            <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#64748b' }} />
+            <input
+              value={labSearch}
+              onChange={(e) => setLabSearch(e.target.value)}
+              placeholder="Search Patient Name, MRN, Test, Doctor, or Barcode..."
+              style={{ width: '100%', padding: '7px 10px 7px 30px', borderRadius: 6, border: '1px solid var(--border-strong)', fontSize: 13 }}
+            />
+          </div>
+
+          <div className="filter-pills" style={{ marginBottom: 0 }}>
+            <button
+              type="button"
+              className={`pill-btn ${labTab === 'UPCOMING' ? 'active' : ''}`}
+              onClick={() => setLabTab('UPCOMING')}
+            >
+              Upcoming Tests ({upcomingReports.length})
+            </button>
+            <button
+              type="button"
+              className={`pill-btn ${labTab === 'COMPLETED' ? 'active' : ''}`}
+              onClick={() => setLabTab('COMPLETED')}
+            >
+              Completed ({completedReports.length})
+            </button>
+            <button
+              type="button"
+              className={`pill-btn ${labTab === 'ALL' ? 'active' : ''}`}
+              onClick={() => setLabTab('ALL')}
+            >
+              All Records ({matchingReports.length})
+            </button>
+          </div>
         </div>
 
         <div style={{ overflowX: 'auto', marginTop: 14 }}>
           <table className="data-table">
             <thead>
               <tr>
-                <th>Barcode & Request</th>
+                <th>Barcode &amp; Request</th>
                 <th>Patient (MRN)</th>
                 <th>Test (Mode)</th>
                 <th>Referred By</th>
-                <th>Status</th>
+                <th>Bill Status</th>
+                <th>Lab Status</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {labReports.map((rep) => {
+              {displayedReports.map((rep) => {
                 const pt = patients.find((p) => p.mrn === rep.patientMrn);
+                const feePaid = isLabFeePaidForReport(rep, bills) || isLabReportReady(rep.status);
                 return (
                   <tr key={rep.id}>
                     <td>
@@ -123,6 +191,9 @@ export const LabReportEntryPage: React.FC = () => {
                     <td>
                       <strong>{pt?.name || rep.patientMrn}</strong>
                       <div style={{ fontSize: 11.5, fontFamily: 'monospace' }}>{rep.patientMrn}</div>
+                      {pt?.phoneNumber && (
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Ph: {pt.phoneNumber}</div>
+                      )}
                     </td>
                     <td>
                       <strong>{rep.testName}</strong>
@@ -130,14 +201,30 @@ export const LabReportEntryPage: React.FC = () => {
                     </td>
                     <td>{rep.referredByDoctor}</td>
                     <td>
+                      {feePaid ? (
+                        <span className="badge flow-badge-DOCTOR">Paid</span>
+                      ) : (
+                        <div>
+                          <span className="badge flow-badge-ALERT">Need to Pay</span>
+                          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+                            Pay lab bill at Pharmacy
+                          </div>
+                        </div>
+                      )}
+                    </td>
+                    <td>
                       <span className="badge flow-badge-LAB_TECH">{formatLabStatusLabel(rep.status)}</span>
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         {rep.status === 'Requested' && canModifyReport && (
                           <button
+                            type="button"
+                            disabled={!feePaid}
+                            title={!feePaid ? 'Patient must pay lab fee at Pharmacy first' : 'Collect sample'}
                             className="btn btn-sm flow-badge-LAB_TECH"
                             onClick={async () => {
+                              if (!feePaid) return;
                               const ok = await confirm({
                                 title: 'Confirm Sample Collection',
                                 message: `Mark sample collected for ${rep.testName} (${pt?.name || rep.patientMrn})?`,
@@ -157,8 +244,12 @@ export const LabReportEntryPage: React.FC = () => {
                         )}
                         {canModifyReport && (rep.status === 'Requested' || rep.status === 'Sample_Collected') && (
                           <button
+                            type="button"
+                            disabled={!feePaid}
+                            title={!feePaid ? 'Patient must pay lab fee at Pharmacy first' : 'Enter lab results'}
                             className="btn btn-sm btn-primary"
                             onClick={() => {
+                              if (!feePaid) return;
                               setSelectedLabReportId(rep.id);
                               navigate('Lab_Report_Create_Page');
                             }}
@@ -168,6 +259,7 @@ export const LabReportEntryPage: React.FC = () => {
                         )}
                         {isLabReportReady(rep.status) && (
                           <button
+                            type="button"
                             className="btn btn-sm"
                             onClick={() => {
                               setSelectedLabReportId(rep.id);
@@ -182,6 +274,13 @@ export const LabReportEntryPage: React.FC = () => {
                   </tr>
                 );
               })}
+              {displayedReports.length === 0 && (
+                <tr>
+                  <td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                    No lab test records found in this view.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -347,8 +446,10 @@ export const LabReportEntryPage: React.FC = () => {
 };
 
 export const LabReportCreatePage: React.FC = () => {
-  const { currentRole, labReports, patients, selectedLabReportId, setSelectedLabReportId, saveLabReport, navigate } = useEopd();
-  const requestedReports = labReports.filter((r) => r.status === 'Requested' || r.status === 'Sample_Collected');
+  const { currentRole, labReports, patients, bills, selectedLabReportId, setSelectedLabReportId, saveLabReport, navigate } = useEopd();
+  const requestedReports = labReports.filter(
+    (r) => (r.status === 'Requested' || r.status === 'Sample_Collected') && isLabFeePaidForReport(r, bills)
+  );
 
   const report =
     requestedReports.find((r) => r.id === selectedLabReportId) ||
@@ -368,7 +469,7 @@ export const LabReportCreatePage: React.FC = () => {
       <div className="card">
         <h2 style={{ margin: '0 0 6px', fontSize: 18 }}>Create Lab Report</h2>
         <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-secondary)' }}>
-          No pending requested patients found. Lab test requests appear here once ordered in an E-Prescription.
+          No paid lab test requests ready. Patients appear here only after lab fees are paid at Pharmacy &amp; Billing.
         </p>
         <button className="btn btn-primary" onClick={() => navigate('Lab_Report_Entry_Page')}>
           Go to Lab Requests

@@ -120,7 +120,8 @@ interface EopdContextValue extends PersistedState {
     paymentMode: 'Cash' | 'UPI',
     prescriptionId?: string,
     patientMrn?: string,
-    patientName?: string
+    patientName?: string,
+    declinedLabTests?: string[]
   ) => BillRecord;
   acknowledgeAlert: (id: string) => void;
   addAlert: (alert: Omit<AlertDialogue, 'id' | 'timestamp' | 'acknowledged'>) => void;
@@ -874,7 +875,8 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
     paymentMode: 'Cash' | 'UPI',
     prescriptionId?: string,
     patientMrn?: string,
-    patientName?: string
+    patientName?: string,
+    declinedLabTests?: string[]
   ): BillRecord => {
     const itemsSum = items.reduce((acc, it) => acc + it.amount, 0);
     const bill: BillRecord = {
@@ -887,6 +889,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
       previousBalance,
       totalAmount: Number((itemsSum + previousBalance).toFixed(2)),
       paymentMode,
+      declinedLabTests: declinedLabTests && declinedLabTests.length > 0 ? declinedLabTests : undefined,
       createdAt: new Date().toISOString(),
     };
 
@@ -912,6 +915,29 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { ...inv, stockQuantity: nextStock };
       });
 
+      const linkedRx = prescriptionId ? prev.prescriptions.find((p) => p.id === prescriptionId) : undefined;
+      const hasPendingLabs = Boolean(
+        linkedRx &&
+          linkedRx.labTestsRequested.length > 0 &&
+          prev.labReports.some(
+            (r) =>
+              r.prescriptionId === linkedRx.id &&
+              (r.status === 'Requested' || r.status === 'Sample_Collected')
+          )
+      );
+      if (hasPendingLabs && linkedRx) {
+        newAlerts.unshift({
+          id: `ALT-LABPAID-${Date.now()}`,
+          type: 'Alert',
+          title: `Lab Fee Paid — ${patientName || linkedRx.patientMrn}`,
+          message: `Bill ${bill.saleId} paid (${paymentMode}). Lab tests (${linkedRx.labTestsRequested.join(', ')}) are now unlocked for sample collection.`,
+          roleColor: 'LAB_TECH',
+          pageLink: 'Lab_Report_Entry_Page',
+          timestamp: new Date().toISOString(),
+          acknowledged: false,
+        });
+      }
+
       return {
         ...prev,
         bills: [bill, ...prev.bills],
@@ -919,8 +945,9 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
         alerts: [...newAlerts, ...prev.alerts],
         visits: prescriptionId
           ? prev.visits.map((v) => {
-              const rx = prev.prescriptions.find((p) => p.id === prescriptionId);
-              return rx && v.id === rx.visitId ? { ...v, stage: 'Completed' } : v;
+              return linkedRx && v.id === linkedRx.visitId
+                ? { ...v, stage: hasPendingLabs ? 'Lab_Requested' : 'Completed' }
+                : v;
             })
           : prev.visits,
       };
@@ -943,9 +970,31 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (prescriptionId) {
           const rx = state.prescriptions.find((p) => p.id === prescriptionId);
           const v = rx ? state.visits.find((vis) => vis.id === rx.visitId) : undefined;
+          const hasPendingLabs = Boolean(
+            rx &&
+              rx.labTestsRequested.length > 0 &&
+              state.labReports.some(
+                (r) =>
+                  r.prescriptionId === rx.id &&
+                  (r.status === 'Requested' || r.status === 'Sample_Collected')
+              )
+          );
           if (v) {
-            const vRes = await eopdDb.upsertVisit({ ...v, stage: 'Completed' });
+            const vRes = await eopdDb.upsertVisit({ ...v, stage: hasPendingLabs ? 'Lab_Requested' : 'Completed' });
             setState((prev) => ({ ...prev, visits: vRes.visits }));
+          }
+          if (hasPendingLabs && rx) {
+            const alRes = await eopdDb.addAlert({
+              id: `ALT-LABPAID-${Date.now()}`,
+              type: 'Alert',
+              title: `Lab Fee Paid — ${patientName || rx.patientMrn}`,
+              message: `Bill ${bill.saleId} paid (${paymentMode}). Lab tests (${rx.labTestsRequested.join(', ')}) are now unlocked for sample collection.`,
+              roleColor: 'LAB_TECH',
+              pageLink: 'Lab_Report_Entry_Page',
+              timestamp: new Date().toISOString(),
+              acknowledged: false,
+            });
+            setState((prev) => ({ ...prev, alerts: alRes.alerts }));
           }
         }
       } catch (err) {
