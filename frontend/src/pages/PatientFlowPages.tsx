@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Activity, AlertTriangle, ArrowRight, HeartPulse, Plus, Search, Stethoscope, UserPlus } from '../components/Icons';
 import { CenterModal } from '../components/CenterModal';
 import { useConfirm } from '../components/ConfirmDialog';
+import { DiseaseHistoryEditor } from '../components/DiseaseHistoryEditor';
 import { PatientClinicalDossier } from '../components/PatientClinicalDossier';
+import { SearchableSelect } from '../components/SearchableSelect';
 import { useEopd } from '../context/EopdContext';
 import { canCreate, canEdit, isPageAllowedForRole } from '../data/rbac';
 import { DEFAULT_DISEASE_HISTORY_TEMPLATE } from '../data/seed';
@@ -10,8 +12,10 @@ import {
   canActorEditRecord,
   canDoctorAttendVisit,
   computeBmi,
+  formatClinicalDateTime,
+  formatLabStatusLabel,
   formatShortClinicalDate,
-  getLoggedInDoctor,
+  isVisitAttended,
 } from '../utils/clinical';
 import { DiseaseHistoryEntry, Patient, VisitEntry } from '../types/eopd';
 
@@ -20,21 +24,39 @@ export const NewPatientSignupPage: React.FC = () => {
   const allowed = canCreate(currentRole, 'patient_profile');
 
   const [name, setName] = useState('');
-  const [dob, setDob] = useState('1995-01-01');
-  const [age, setAge] = useState(30);
+  const [dob, setDob] = useState('');
+  const [age, setAge] = useState('');
   const [sex, setSex] = useState<'Male' | 'Female' | 'Other'>('Male');
   const [address, setAddress] = useState('');
   const [govIdOptional, setGovIdOptional] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
-  const [heightCm, setHeightCm] = useState(165);
-  const [weightKg, setWeightKg] = useState(65);
+  const [heightCm, setHeightCm] = useState('');
+  const [weightKg, setWeightKg] = useState('');
   const [differentlyAbled, setDifferentlyAbled] = useState(false);
   const [allergies, setAllergies] = useState('');
   const [history, setHistory] = useState<DiseaseHistoryEntry[]>(() =>
     DEFAULT_DISEASE_HISTORY_TEMPLATE.map((d) => ({ ...d }))
   );
   const [createdMrn, setCreatedMrn] = useState('');
-  const bmiInfo = computeBmi(weightKg, heightCm);
+  const weightNum = Number(weightKg) || 0;
+  const heightNum = Number(heightCm) || 0;
+  const bmiInfo = weightNum > 0 && heightNum > 0 ? computeBmi(weightNum, heightNum) : null;
+
+  const resetSignupForm = () => {
+    setName('');
+    setDob('');
+    setAge('');
+    setSex('Male');
+    setAddress('');
+    setGovIdOptional('');
+    setPhoneNumber('');
+    setHeightCm('');
+    setWeightKg('');
+    setDifferentlyAbled(false);
+    setAllergies('');
+    setHistory(DEFAULT_DISEASE_HISTORY_TEMPLATE.map((d) => ({ ...d })));
+    setCreatedMrn('');
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,13 +64,13 @@ export const NewPatientSignupPage: React.FC = () => {
     const pt = registerPatient({
       name,
       dob,
-      age,
+      age: Number(age) || 0,
       sex,
       address,
       govIdOptional,
       phoneNumber,
-      heightCm,
-      weightKg,
+      heightCm: heightNum,
+      weightKg: weightNum,
       differentlyAbled,
       allergies,
       diseaseHistory: history,
@@ -93,14 +115,14 @@ export const NewPatientSignupPage: React.FC = () => {
                   setDob(val);
                   if (val) {
                     const y = Number(val.slice(0, 4));
-                    if (y > 1900) setAge(Math.max(0, new Date().getFullYear() - y));
+                    if (y > 1900) setAge(String(Math.max(0, new Date().getFullYear() - y)));
                   }
                 }}
               />
             </div>
             <div className="field">
               <label>Age<span className="req">*</span></label>
-              <input type="number" min={0} max={130} required disabled={!allowed} value={age} onChange={(e) => setAge(Number(e.target.value))} />
+              <input type="number" min={0} max={130} required disabled={!allowed} value={age} onChange={(e) => setAge(e.target.value)} placeholder="e.g. 30" />
             </div>
             <div className="field">
               <label>Sex<span className="req">*</span></label>
@@ -124,11 +146,11 @@ export const NewPatientSignupPage: React.FC = () => {
             </div>
             <div className="field">
               <label>Height (cm)<span className="req">*</span></label>
-              <input type="number" min={20} max={260} required disabled={!allowed} value={heightCm} onChange={(e) => setHeightCm(Number(e.target.value))} />
+              <input type="number" min={20} max={260} required disabled={!allowed} value={heightCm} onChange={(e) => setHeightCm(e.target.value)} placeholder="e.g. 165" />
             </div>
             <div className="field">
               <label>Weight (kg)<span className="req">*</span></label>
-              <input type="number" min={1} max={350} required disabled={!allowed} value={weightKg} onChange={(e) => setWeightKg(Number(e.target.value))} />
+              <input type="number" min={1} max={350} step="0.1" required disabled={!allowed} value={weightKg} onChange={(e) => setWeightKg(e.target.value)} placeholder="e.g. 65" />
             </div>
             <div className="field">
               <label>Differently Abled</label>
@@ -149,62 +171,25 @@ export const NewPatientSignupPage: React.FC = () => {
             <div className="field">
               <label>Calculated BMI (ICMR/Asia-Pacific)</label>
               <div style={{ padding: '8px 10px', borderRadius: 8, background: 'var(--bg-muted)', border: '1px solid var(--border-subtle)', fontSize: 13 }}>
-                <strong>{bmiInfo.bmi} kg/m²</strong> ({bmiInfo.category})
+                {bmiInfo ? (
+                  <>
+                    <strong>{bmiInfo.bmi} kg/m²</strong> ({bmiInfo.category})
+                  </>
+                ) : (
+                  <span style={{ color: 'var(--text-muted)' }}>Enter height &amp; weight</span>
+                )}
               </div>
             </div>
           </div>
 
-          <div>
-            <strong style={{ fontSize: 13.5, display: 'block', marginBottom: 8 }}>
-              Disease History and Medications History
-            </strong>
-            <div style={{ overflowX: 'auto' }}>
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th style={{ width: 60 }}>Has?</th>
-                    <th>Disease</th>
-                    <th>Medications</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {history.map((row, idx) => (
-                    <tr key={row.disease}>
-                      <td>
-                        <input
-                          type="checkbox"
-                          disabled={!allowed}
-                          checked={row.active}
-                          onChange={(e) =>
-                            setHistory((prev) =>
-                              prev.map((item, i) => (i === idx ? { ...item, active: e.target.checked } : item))
-                            )
-                          }
-                        />
-                      </td>
-                      <td style={{ fontWeight: 600 }}>{row.disease}</td>
-                      <td>
-                        <input
-                          disabled={!allowed}
-                          style={{ width: '100%', padding: '5px 8px', border: '1px solid var(--border-strong)', borderRadius: 6 }}
-                          value={row.medications}
-                          onChange={(e) =>
-                            setHistory((prev) =>
-                              prev.map((item, i) => (i === idx ? { ...item, medications: e.target.value } : item))
-                            )
-                          }
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <DiseaseHistoryEditor value={history} onChange={setHistory} disabled={!allowed} />
 
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
             <button type="submit" disabled={!allowed} className="btn btn-primary">
               <UserPlus size={15} /> Save & Generate MRN Number
+            </button>
+            <button type="button" className="btn btn-sm" onClick={resetSignupForm}>
+              Reset Form
             </button>
             <span className="req-note" style={{ marginTop: 0 }}>Fields marked with <span className="req">*</span> are required.</span>
             {createdMrn && (
@@ -459,6 +444,12 @@ export const ExistingPatientDetailsPage: React.FC = () => {
                   onChange={(e) => setEditingPatient({ ...editingPatient, address: e.target.value })}
                 />
               </div>
+              <div style={{ gridColumn: '1 / -1' }}>
+                <DiseaseHistoryEditor
+                  value={editingPatient.diseaseHistory}
+                  onChange={(next) => setEditingPatient({ ...editingPatient, diseaseHistory: next })}
+                />
+              </div>
             </div>
             <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
               <button type="submit" className="btn btn-sm btn-primary">
@@ -477,56 +468,72 @@ export const ExistingPatientDetailsPage: React.FC = () => {
 
 export const PatientVitalsPage: React.FC = () => {
   const {
-    loggedInUser,
     currentRole,
     patients,
     staff,
-    selectedPatientMrn,
-    setSelectedPatientMrn,
     createOrUpdateVisit,
     navigate,
   } = useEopd();
 
   const allowed = canCreate(currentRole, 'patient_vitals');
-  const pt = patients.find((p) => p.mrn === selectedPatientMrn) || patients[0];
   const doctors = staff.filter((s) => s.role === 'DOCTOR');
-  const loggedInDoctor = getLoggedInDoctor(loggedInUser, staff);
 
-  const [tempF, setTempF] = useState(98.6);
-  const [spo2, setSpo2] = useState(98);
-  const [pr, setPr] = useState(76);
-  const [bp, setBp] = useState('120/80');
-  const [weightKg, setWeightKg] = useState(pt?.weightKg ?? 65);
-  const [heightCm, setHeightCm] = useState(pt?.heightCm ?? 168);
+  const [patientMrn, setPatientMrn] = useState('');
+  const pt = patients.find((p) => p.mrn === patientMrn) || null;
+
+  const [tempF, setTempF] = useState('');
+  const [spo2, setSpo2] = useState('');
+  const [pr, setPr] = useState('');
+  const [bp, setBp] = useState('');
+  const [weightKg, setWeightKg] = useState('');
+  const [heightCm, setHeightCm] = useState('');
   const [complaints, setComplaints] = useState('');
-  const [doctorId, setDoctorId] = useState(loggedInDoctor?.id || doctors[0]?.id || 'DOC-01');
-  const visitBmi = computeBmi(weightKg, heightCm);
+  const [doctorId, setDoctorId] = useState('');
 
-  useEffect(() => {
-    if (doctors.length > 0 && !doctors.some((d) => d.id === doctorId)) {
-      setDoctorId(loggedInDoctor?.id || doctors[0].id);
-    }
-  }, [doctors, doctorId, loggedInDoctor]);
+  const tempNum = Number(tempF) || 0;
+  const spo2Num = Number(spo2) || 0;
+  const prNum = Number(pr) || 0;
+  const weightNum = Number(weightKg) || 0;
+  const heightNum = Number(heightCm) || 0;
+  const sysBp = Number(bp.split('/')[0] || 0);
+  const visitBmi = weightNum > 0 && heightNum > 0 ? computeBmi(weightNum, heightNum) : null;
 
-  const isAbnormal = tempF >= 100.4 || spo2 < 94 || pr > 110 || Number(bp.split('/')[0] || 0) >= 145;
+  const isAbnormal =
+    (tempF !== '' && tempNum >= 100.4) ||
+    (spo2 !== '' && spo2Num < 94) ||
+    (pr !== '' && prNum > 110) ||
+    (bp !== '' && sysBp >= 145);
+
+  const resetVitalsForm = () => {
+    setPatientMrn('');
+    setDoctorId('');
+    setTempF('');
+    setSpo2('');
+    setPr('');
+    setBp('');
+    setWeightKg('');
+    setHeightCm('');
+    setComplaints('');
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!allowed || !pt) return;
+    if (!allowed || !pt || !doctorId) return;
     createOrUpdateVisit({
       patientMrn: pt.mrn,
-      tempF,
-      spo2,
-      pr,
+      tempF: tempNum,
+      spo2: spo2Num,
+      pr: prNum,
       bp,
-      weightKg,
-      heightCm,
+      weightKg: weightNum,
+      heightCm: heightNum,
       complaints: complaints || 'General OPD consultation',
       triagePriority: isAbnormal ? 'Urgent' : 'Normal',
       triageCriteria: isAbnormal ? 'Abnormal Vitals Detected' : 'Standard OPD',
       stage: 'Vitals_Recorded',
       assignedDoctorId: doctorId,
     });
+    resetVitalsForm();
     navigate('Patient_Triage_page');
   };
 
@@ -554,55 +561,75 @@ export const PatientVitalsPage: React.FC = () => {
         <div className="form-grid">
           <div className="field">
             <label>Patient (MRN)<span className="req">*</span></label>
-            <select value={pt?.mrn || ''} onChange={(e) => setSelectedPatientMrn(e.target.value)}>
-              {patients.map((p) => (
-                <option key={p.mrn} value={p.mrn}>
-                  {p.mrn} — {p.name}
-                </option>
-              ))}
-            </select>
+            <SearchableSelect
+              required
+              disabled={!allowed}
+              value={patientMrn}
+              onChange={setPatientMrn}
+              placeholder="-- Select Patient --"
+              searchPlaceholder="Search patient by Name, MRN, or Phone..."
+              options={patients.map((p) => ({
+                value: p.mrn,
+                label: `${p.mrn} — ${p.name}`,
+                sublabel: `Ph: ${p.phoneNumber} · ${p.age}y/${p.sex}`,
+                searchText: `${p.mrn} ${p.name} ${p.phoneNumber}`,
+              }))}
+            />
           </div>
           <div className="field">
             <label>Assign to Doctor<span className="req">*</span></label>
-            <select value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
-              {doctors.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name} ({d.clinicTimings})
-                </option>
-              ))}
-            </select>
+            <SearchableSelect
+              required
+              disabled={!allowed}
+              value={doctorId}
+              onChange={setDoctorId}
+              placeholder="-- Select Doctor --"
+              searchPlaceholder="Search doctor by Name, Degree, or Timings..."
+              options={doctors.map((d) => ({
+                value: d.id,
+                label: `${d.name} (${d.clinicTimings})`,
+                sublabel: d.degree || undefined,
+                searchText: `${d.name} ${d.degree || ''} ${d.clinicTimings || ''}`,
+              }))}
+            />
           </div>
         </div>
 
         <div className="form-grid">
           <div className="field">
             <label>Temp (°F)<span className="req">*</span></label>
-            <input type="number" min={90} max={110} step="0.1" required disabled={!allowed} value={tempF} onChange={(e) => setTempF(Number(e.target.value))} />
+            <input type="number" min={90} max={110} step="0.1" required disabled={!allowed} value={tempF} onChange={(e) => setTempF(e.target.value)} placeholder="e.g. 98.6" />
           </div>
           <div className="field">
             <label>SpO2 (%)<span className="req">*</span></label>
-            <input type="number" min={50} max={100} required disabled={!allowed} value={spo2} onChange={(e) => setSpo2(Number(e.target.value))} />
+            <input type="number" min={50} max={100} required disabled={!allowed} value={spo2} onChange={(e) => setSpo2(e.target.value)} placeholder="e.g. 98" />
           </div>
           <div className="field">
             <label>PR (bpm)<span className="req">*</span></label>
-            <input type="number" min={30} max={220} required disabled={!allowed} value={pr} onChange={(e) => setPr(Number(e.target.value))} />
+            <input type="number" min={30} max={220} required disabled={!allowed} value={pr} onChange={(e) => setPr(e.target.value)} placeholder="e.g. 76" />
           </div>
           <div className="field">
             <label>BP (mmHg)<span className="req">*</span></label>
-            <input required pattern="\d{2,3}\s*/\s*\d{2,3}" title="Format: e.g. 120/80" disabled={!allowed} value={bp} onChange={(e) => setBp(e.target.value)} placeholder="120/80" />
+            <input required pattern="\d{2,3}\s*/\s*\d{2,3}" title="Format: e.g. 120/80" disabled={!allowed} value={bp} onChange={(e) => setBp(e.target.value)} placeholder="e.g. 120/80" />
           </div>
           <div className="field">
             <label>Weight (kg)<span className="req">*</span></label>
-            <input type="number" min={1} max={350} step="0.1" required disabled={!allowed} value={weightKg} onChange={(e) => setWeightKg(Number(e.target.value))} />
+            <input type="number" min={1} max={350} step="0.1" required disabled={!allowed} value={weightKg} onChange={(e) => setWeightKg(e.target.value)} placeholder="e.g. 65" />
           </div>
           <div className="field">
             <label>Height (cm)<span className="req">*</span></label>
-            <input type="number" min={20} max={260} required disabled={!allowed} value={heightCm} onChange={(e) => setHeightCm(Number(e.target.value))} />
+            <input type="number" min={20} max={260} required disabled={!allowed} value={heightCm} onChange={(e) => setHeightCm(e.target.value)} placeholder="e.g. 168" />
           </div>
           <div className="field">
             <label>Calculated BMI</label>
             <div style={{ padding: '8px 10px', borderRadius: 8, background: 'var(--bg-muted)', border: '1px solid var(--border-subtle)', fontSize: 13 }}>
-              <strong>{visitBmi.bmi} kg/m²</strong> ({visitBmi.category})
+              {visitBmi ? (
+                <>
+                  <strong>{visitBmi.bmi} kg/m²</strong> ({visitBmi.category})
+                </>
+              ) : (
+                <span style={{ color: 'var(--text-muted)' }}>Enter weight &amp; height</span>
+              )}
             </div>
           </div>
         </div>
@@ -635,6 +662,7 @@ export const PatientTriagePage: React.FC = () => {
     currentRole,
     visits,
     patients,
+    prescriptions,
     staff,
     updateVisitStage,
     setSelectedVisitId,
@@ -645,9 +673,24 @@ export const PatientTriagePage: React.FC = () => {
   const canTriage = canEdit(currentRole, 'patient_triage');
   const confirm = useConfirm();
   const doctors = staff.filter((s) => s.role === 'DOCTOR');
+  const priorityRank: Record<VisitEntry['triagePriority'], number> = {
+    Urgent: 0,
+    Priority: 1,
+    Normal: 2,
+  };
+
   const activeQueue = [...visits]
-    .filter((v) => v.stage !== 'Completed')
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    .filter((v) => v.stage !== 'Completed' && !prescriptions.some((rx) => rx.visitId === v.id))
+    .sort((a, b) => {
+      if (currentRole === 'DOCTOR') {
+        const aMine = canDoctorAttendVisit(loggedInUser, staff, a, visits).allowed ? 0 : 1;
+        const bMine = canDoctorAttendVisit(loggedInUser, staff, b, visits).allowed ? 0 : 1;
+        if (aMine !== bMine) return aMine - bMine;
+      }
+      const pDiff = (priorityRank[a.triagePriority] ?? 9) - (priorityRank[b.triagePriority] ?? 9);
+      if (pDiff !== 0) return pDiff;
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -656,7 +699,7 @@ export const PatientTriagePage: React.FC = () => {
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>Patient Triage & Waiting Lists (Step 2)</h2>
             <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
-              Triage based on clinical criteria → Assign Doctor for today&apos;s visit → Only assigned Doctor can attend.
+              Triage based on clinical criteria → Doctor marks Attended → Generate Prescription → Moves to Patients tab.
             </p>
           </div>
           <span className="badge flow-badge-FORMS">
@@ -666,10 +709,16 @@ export const PatientTriagePage: React.FC = () => {
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {activeQueue.length === 0 && (
+          <div className="card" style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
+            No unattended patients in the waiting list. Prescribed patients are listed under Patient Story → Patients.
+          </div>
+        )}
         {activeQueue.map((v) => {
           const pt = patients.find((p) => p.mrn === v.patientMrn);
           const doc = staff.find((s) => s.id === v.assignedDoctorId);
           const attendance = canDoctorAttendVisit(loggedInUser, staff, v, visits);
+          const attended = isVisitAttended(v, prescriptions);
           const canDoctorConsult = isPageAllowedForRole(currentRole, 'E_Prescription_Generation');
           const canEditThisTriage = canTriage && (currentRole !== 'DOCTOR' || attendance.allowed);
           return (
@@ -695,6 +744,11 @@ export const PatientTriagePage: React.FC = () => {
                       {v.triagePriority}
                     </span>
                     <span className="badge flow-badge-NURSE">{v.stage.replace(/_/g, ' ')}</span>
+                    {attended && (
+                      <span className="badge flow-badge-DOCTOR">
+                        Attended{v.attendedAt ? ` · ${formatClinicalDateTime(v.attendedAt)}` : ''}
+                      </span>
+                    )}
                   </div>
                   <div style={{ fontSize: 13, marginTop: 6 }}>{v.complaints}</div>
                   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
@@ -761,35 +815,62 @@ export const PatientTriagePage: React.FC = () => {
                         <option value="Priority">Priority</option>
                         <option value="Urgent">Urgent</option>
                       </select>
-                      <button
-                        className="btn btn-sm flow-badge-FORMS"
-                        onClick={async () => {
-                          const ok = await confirm({
-                            title: 'Assign to Waiting List',
-                            message: `Move ${pt?.name || v.patientMrn} (${v.id}) to the Waiting List for ${doc?.name || v.assignedDoctorId}?`,
-                            confirmLabel: 'Confirm',
-                            variant: 'primary',
-                          });
-                          if (!ok) return;
-                          updateVisitStage(v.id, 'Waiting_List');
-                        }}
-                      >
-                        Assign to Waiting List
-                      </button>
+                      {currentRole === 'DOCTOR' ? (
+                        <select
+                          aria-label="Attendance Status"
+                          disabled={attended}
+                          value={attended ? 'Attended' : 'Unattended'}
+                          onChange={async (e) => {
+                            if (e.target.value !== 'Attended' || attended) return;
+                            const ok = await confirm({
+                              title: 'Mark Patient as Attended',
+                              message: `Mark ${pt?.name || v.patientMrn} (${v.id}) as Attended by ${doc?.name || v.assignedDoctorId}?`,
+                              confirmLabel: 'Confirm Attended',
+                              variant: 'primary',
+                            });
+                            if (!ok) return;
+                            updateVisitStage(v.id, 'Doctor_Visit', undefined, undefined, undefined, true);
+                          }}
+                          style={{ padding: '5px 8px', borderRadius: 6, border: '1px solid var(--border-strong)', fontSize: 12 }}
+                        >
+                          <option value="Unattended">Unattended</option>
+                          <option value="Attended">Attended</option>
+                        </select>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-sm flow-badge-FORMS"
+                          onClick={async () => {
+                            const ok = await confirm({
+                              title: 'Assign to Waiting List',
+                              message: `Move ${pt?.name || v.patientMrn} (${v.id}) to the Waiting List for ${doc?.name || v.assignedDoctorId}?`,
+                              confirmLabel: 'Confirm',
+                              variant: 'primary',
+                            });
+                            if (!ok) return;
+                            updateVisitStage(v.id, 'Waiting_List');
+                          }}
+                        >
+                          Assign to Waiting List
+                        </button>
+                      )}
                     </>
                   )}
                   {canDoctorConsult && (
                     attendance.allowed ? (
                       <button
+                        type="button"
+                        disabled={!attended}
+                        title={!attended ? 'Click Attended first before generating prescription' : 'Generate Prescription'}
                         className="btn btn-sm btn-primary"
                         onClick={() => {
+                          if (!attended) return;
                           setSelectedPatientMrn(v.patientMrn);
                           setSelectedVisitId(v.id);
-                          updateVisitStage(v.id, 'Doctor_Visit');
                           navigate('E_Prescription_Generation');
                         }}
                       >
-                        <Stethoscope size={13} /> SEES DOCTOR → E-Rx
+                        <Stethoscope size={13} /> Generate Prescription
                       </button>
                     ) : (
                       <span className="badge flow-badge-ALERT" title={attendance.reason}>
@@ -803,6 +884,286 @@ export const PatientTriagePage: React.FC = () => {
           );
         })}
       </div>
+    </div>
+  );
+};
+
+export const PrescribedPatientsPage: React.FC = () => {
+  const {
+    loggedInUser,
+    currentRole,
+    visits,
+    patients,
+    prescriptions,
+    labReports,
+    bills,
+    staff,
+    globalSearch,
+  } = useEopd();
+
+  const [query, setQuery] = useState('');
+  const [selectedPrescribedVisitId, setSelectedPrescribedVisitId] = useState<string | null>(null);
+  const q = (query || globalSearch).trim().toLowerCase();
+
+  const prescribedVisits = [...visits]
+    .filter((v) => prescriptions.some((rx) => rx.visitId === v.id))
+    .filter((v) => {
+      if (!q) return true;
+      const pt = patients.find((p) => p.mrn === v.patientMrn);
+      const doc = staff.find((s) => s.id === v.assignedDoctorId);
+      const rx = prescriptions.find((r) => r.visitId === v.id);
+      return `${pt?.name || ''} ${v.patientMrn} ${v.id} ${rx?.id || ''} ${rx?.diagnosis || ''} ${doc?.name || ''}`
+        .toLowerCase()
+        .includes(q);
+    })
+    .sort((a, b) => {
+      if (currentRole === 'DOCTOR') {
+        const aMine = canDoctorAttendVisit(loggedInUser, staff, a, visits).allowed ? 0 : 1;
+        const bMine = canDoctorAttendVisit(loggedInUser, staff, b, visits).allowed ? 0 : 1;
+        if (aMine !== bMine) return aMine - bMine;
+      }
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+
+  const modalVisit = selectedPrescribedVisitId
+    ? prescribedVisits.find((v) => v.id === selectedPrescribedVisitId) || null
+    : null;
+  const modalPatient = modalVisit ? patients.find((p) => p.mrn === modalVisit.patientMrn) : undefined;
+  const modalDoctor = modalVisit ? staff.find((s) => s.id === modalVisit.assignedDoctorId) : undefined;
+  const modalRx = modalVisit ? prescriptions.find((rx) => rx.visitId === modalVisit.id) : undefined;
+  const modalLabs = modalVisit
+    ? labReports.filter((l) => l.visitId === modalVisit.id || (modalRx && l.prescriptionId === modalRx.id))
+    : [];
+  const modalBill = modalRx ? bills.find((b) => b.prescriptionId === modalRx.id) : undefined;
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div className="card">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 18 }}>Patients ({prescribedVisits.length})</h2>
+            <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
+              Patients with generated prescriptions. Click any card to view complete details and timings.
+            </p>
+          </div>
+          <div style={{ position: 'relative', flex: '1 1 240px', maxWidth: 340 }}>
+            <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#64748b' }} />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search Patient, MRN, Rx ID, Diagnosis..."
+              style={{ width: '100%', padding: '7px 10px 7px 30px', borderRadius: 6, border: '1px solid var(--border-strong)', fontSize: 13 }}
+            />
+          </div>
+        </div>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 12 }}>
+        {prescribedVisits.map((v) => {
+          const pt = patients.find((p) => p.mrn === v.patientMrn);
+          const doc = staff.find((s) => s.id === v.assignedDoctorId);
+          const rx = prescriptions.find((r) => r.visitId === v.id);
+          const bill = rx ? bills.find((b) => b.prescriptionId === rx.id) : undefined;
+          return (
+            <div
+              key={`pat-card-${v.id}`}
+              className="card"
+              onClick={() => setSelectedPrescribedVisitId(v.id)}
+              style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 8 }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                <div>
+                  <strong style={{ fontSize: 15 }}>{pt?.name || v.patientMrn}</strong>
+                  <div style={{ fontSize: 11.5, fontFamily: 'monospace', color: 'var(--text-muted)' }}>
+                    {v.patientMrn} · {v.id}
+                  </div>
+                </div>
+                <span className={`badge ${bill ? 'flow-badge-DOCTOR' : 'flow-badge-ALERT'}`}>
+                  {bill ? 'Bill Paid' : 'Bill Unpaid'}
+                </span>
+              </div>
+
+              <div style={{ fontSize: 12.5 }}>
+                <div>
+                  <strong>Diagnosis:</strong> {rx?.diagnosis || '-'}
+                </div>
+                <div style={{ color: 'var(--text-secondary)', marginTop: 2 }}>
+                  <strong>Doctor:</strong> {doc?.name || rx?.referredBy || v.assignedDoctorId}
+                </div>
+                <div style={{ color: 'var(--text-muted)', fontSize: 11.5, marginTop: 2 }}>
+                  Rx: {rx?.id || '-'} · {rx ? formatClinicalDateTime(rx.createdAt) : '-'}
+                </div>
+              </div>
+
+              <div style={{ fontSize: 11.5, color: '#0369a1', fontWeight: 600, marginTop: 'auto' }}>
+                Click card to view full details &amp; timings →
+              </div>
+            </div>
+          );
+        })}
+        {prescribedVisits.length === 0 && (
+          <div className="card" style={{ gridColumn: '1 / -1', textAlign: 'center', color: 'var(--text-muted)' }}>
+            No prescribed patients yet. Patients appear here after their prescription is generated.
+          </div>
+        )}
+      </div>
+
+      <CenterModal
+        open={Boolean(modalVisit)}
+        maxWidth={860}
+        title={modalVisit ? `Patient Record · ${modalPatient?.name || modalVisit.patientMrn}` : 'Patient Record'}
+        badge={
+          modalVisit ? (
+            <span className={`badge ${modalBill ? 'flow-badge-DOCTOR' : 'flow-badge-ALERT'}`}>
+              {modalBill ? 'Bill Paid' : 'Bill Unpaid'}
+            </span>
+          ) : undefined
+        }
+        onClose={() => setSelectedPrescribedVisitId(null)}
+      >
+        {modalVisit && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8 }}>
+              <div style={{ background: 'var(--bg-muted)', padding: '8px 10px', borderRadius: 8, fontSize: 12.5 }}>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>Patient &amp; Contact</div>
+                <strong>{modalPatient?.name || modalVisit.patientMrn}</strong>
+                <div style={{ fontSize: 11.5 }}>
+                  {modalPatient ? `${modalPatient.age}y / ${modalPatient.sex} · Ph: ${modalPatient.phoneNumber}` : modalVisit.patientMrn}
+                </div>
+                {modalPatient?.allergies && (
+                  <div style={{ marginTop: 4 }}>
+                    <span className="badge flow-badge-ALERT">Allergies: {modalPatient.allergies}</span>
+                  </div>
+                )}
+              </div>
+
+              <div style={{ background: 'var(--bg-muted)', padding: '8px 10px', borderRadius: 8, fontSize: 12.5 }}>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>Visit &amp; Vitals Time</div>
+                <strong>{formatClinicalDateTime(modalVisit.createdAt)}</strong>
+                <div style={{ fontSize: 11.5 }}>
+                  {modalVisit.id} · {modalVisit.triagePriority}
+                </div>
+              </div>
+
+              <div style={{ background: 'var(--bg-muted)', padding: '8px 10px', borderRadius: 8, fontSize: 12.5 }}>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>Doctor Attended Time</div>
+                <strong>{modalDoctor?.name || modalRx?.referredBy || modalVisit.assignedDoctorId}</strong>
+                <div style={{ fontSize: 11.5, color: '#15803d' }}>
+                  {modalVisit.attendedAt ? formatClinicalDateTime(modalVisit.attendedAt) : 'Recorded at consultation'}
+                </div>
+              </div>
+
+              <div style={{ background: 'var(--bg-muted)', padding: '8px 10px', borderRadius: 8, fontSize: 12.5 }}>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>Prescription Generated</div>
+                <strong>{modalRx?.id || '-'}</strong>
+                <div style={{ fontSize: 11.5 }}>
+                  {modalRx ? formatClinicalDateTime(modalRx.createdAt) : '-'}
+                </div>
+              </div>
+
+              <div style={{ background: 'var(--bg-muted)', padding: '8px 10px', borderRadius: 8, fontSize: 12.5 }}>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>Bill Paid Time</div>
+                {modalBill ? (
+                  <>
+                    <strong style={{ color: '#15803d' }}>Paid ₹{modalBill.totalAmount.toFixed(2)} ({modalBill.paymentMode})</strong>
+                    <div style={{ fontSize: 11.5 }}>{formatClinicalDateTime(modalBill.createdAt)}</div>
+                  </>
+                ) : (
+                  <strong style={{ color: '#b91c1c' }}>Unpaid</strong>
+                )}
+              </div>
+            </div>
+
+            <div style={{ background: 'var(--bg-muted)', padding: '10px 12px', borderRadius: 8, fontSize: 12.5 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
+                <div>
+                  <strong>Chief Complaints:</strong> {modalRx?.complaints || modalVisit.complaints || '-'}
+                </div>
+                <div>
+                  <strong>Diagnosis:</strong> {modalRx?.diagnosis || '-'}
+                </div>
+                <div>
+                  <strong>Vitals:</strong> Temp {modalVisit.tempF}°F · SpO2 {modalVisit.spo2}% · PR {modalVisit.pr} · BP {modalVisit.bp} · BMI {computeBmi(modalVisit.weightKg, modalVisit.heightCm).bmi}
+                </div>
+                <div>
+                  <strong>Clinical Findings:</strong> {modalRx?.clinicalFindings || '-'}
+                </div>
+              </div>
+            </div>
+
+            {modalRx && (
+              <div>
+                <strong style={{ fontSize: 13.5, display: 'block', marginBottom: 6 }}>
+                  Prescribed Medicines ({modalRx.items.length})
+                </strong>
+                <div style={{ overflowX: 'auto' }}>
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Medicine</th>
+                        <th>Form &amp; Dosage (M-A-E-N)</th>
+                        <th>Duration &amp; Diet</th>
+                        <th>Qty</th>
+                        <th>Orders</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {modalRx.items.map((it, idx) => (
+                        <tr key={`m-rx-${idx}`}>
+                          <td><strong>{it.drugName}</strong> {it.strength}</td>
+                          <td>{it.formType} · {it.dosage.morning}-{it.dosage.afternoon}-{it.dosage.evening}-{it.dosage.night}</td>
+                          <td>{it.durationDays}d ({it.dietPreference})</td>
+                          <td>{it.totalUnits}</td>
+                          <td>{it.specialOrders || '-'}</td>
+                        </tr>
+                      ))}
+                      {modalRx.items.length === 0 && (
+                        <tr><td colSpan={5} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No medicines</td></tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {modalLabs.length > 0 && (
+              <div>
+                <strong style={{ fontSize: 13.5, display: 'block', marginBottom: 6 }}>
+                  Lab Tests &amp; Timings ({modalLabs.length})
+                </strong>
+                <div style={{ overflowX: 'auto' }}>
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Test Name</th>
+                        <th>Status</th>
+                        <th>Sample Collected Time</th>
+                        <th>Report Completed Time</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {modalLabs.map((lab) => (
+                        <tr key={lab.id}>
+                          <td><strong>{lab.testName}</strong> ({lab.testMode})</td>
+                          <td><span className="badge">{formatLabStatusLabel(lab.status)}</span></td>
+                          <td>{lab.sampleCollectedTime ? formatClinicalDateTime(lab.sampleCollectedTime) : 'Pending'}</td>
+                          <td>{lab.reportedTime ? formatClinicalDateTime(lab.reportedTime) : 'Pending'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" className="btn btn-sm" onClick={() => setSelectedPrescribedVisitId(null)}>
+                Close
+              </button>
+            </div>
+          </div>
+        )}
+      </CenterModal>
     </div>
   );
 };

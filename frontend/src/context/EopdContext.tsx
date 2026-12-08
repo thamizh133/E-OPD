@@ -76,6 +76,7 @@ interface EopdContextValue extends PersistedState {
   selectedVisitId: string;
   selectedPrescriptionId: string;
   selectedLabReportId: string;
+  previousPage: PageId | null;
   globalSearch: string;
   setGlobalSearch: (q: string) => void;
   setSelectedPatientMrn: (mrn: string) => void;
@@ -103,7 +104,8 @@ interface EopdContextValue extends PersistedState {
     stage: VisitStage,
     triagePriority?: VisitEntry['triagePriority'],
     triageCriteria?: string,
-    assignedDoctorId?: string
+    assignedDoctorId?: string,
+    attended?: boolean
   ) => void;
   savePrescription: (rx: Omit<EPrescription, 'id' | 'createdAt'> & { id?: string }) => EPrescription;
   deletePrescription: (id: string) => void;
@@ -140,6 +142,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [selectedVisitId, setSelectedVisitId] = useState<string>('');
   const [selectedPrescriptionId, setSelectedPrescriptionId] = useState<string>('');
   const [selectedLabReportId, setSelectedLabReportId] = useState<string>('');
+  const [previousPage, setPreviousPage] = useState<PageId | null>(null);
   const [globalSearch, setGlobalSearch] = useState('');
   const [apiError, setApiError] = useState<string | null>(null);
 
@@ -223,7 +226,12 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (typeof window !== 'undefined' && window.location.pathname !== targetPath) {
       window.history.pushState(null, '', targetPath);
     }
-    setState((prev) => ({ ...prev, currentPage: page }));
+    setState((prev) => {
+      if (prev.currentPage !== page) {
+        setPreviousPage(prev.currentPage);
+      }
+      return { ...prev, currentPage: page };
+    });
   };
 
   const loginWithJwt = async (username: string, password: string) => {
@@ -510,16 +518,33 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
     stage: VisitStage,
     triagePriority?: VisitEntry['triagePriority'],
     triageCriteria?: string,
-    assignedDoctorId?: string
+    assignedDoctorId?: string,
+    attended?: boolean
   ) => {
     const existing = state.visits.find((v) => v.id === visitId);
     if (!existing) return;
+    const reassignedDoctor = Boolean(assignedDoctorId && assignedDoctorId !== existing.assignedDoctorId);
+    const markAttended = !reassignedDoctor && (attended === true || stage === 'Doctor_Visit');
+    const nowIso = new Date().toISOString();
+    const docStaff = state.staff.find((s) => s.id === (assignedDoctorId ?? existing.assignedDoctorId));
     const updated: VisitEntry = {
       ...existing,
       stage,
       triagePriority: triagePriority ?? existing.triagePriority,
       triageCriteria: triageCriteria ?? existing.triageCriteria,
       assignedDoctorId: assignedDoctorId ?? existing.assignedDoctorId,
+      attended: reassignedDoctor ? false : markAttended ? true : existing.attended,
+      attendedAt: reassignedDoctor ? undefined : markAttended ? existing.attendedAt || nowIso : existing.attendedAt,
+      attendedByDoctorId: reassignedDoctor
+        ? undefined
+        : markAttended
+          ? existing.attendedByDoctorId || docStaff?.id || existing.assignedDoctorId
+          : existing.attendedByDoctorId,
+      attendedByDoctorName: reassignedDoctor
+        ? undefined
+        : markAttended
+          ? existing.attendedByDoctorName || docStaff?.name || loggedInUser?.name || ''
+          : existing.attendedByDoctorName,
       updatedByUsername: loggedInUser?.username || existing.updatedByUsername || '',
       updatedByName: loggedInUser?.name || existing.updatedByName || '',
       updatedByRole: loggedInUser?.role || existing.updatedByRole || state.currentRole,
@@ -1050,6 +1075,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
         selectedVisitId,
         selectedPrescriptionId,
         selectedLabReportId,
+        previousPage,
         globalSearch,
         setGlobalSearch,
         setSelectedPatientMrn,

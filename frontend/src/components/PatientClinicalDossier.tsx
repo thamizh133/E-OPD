@@ -14,6 +14,7 @@ import {
 } from './Icons';
 import { useEopd } from '../context/EopdContext';
 import { isPageAllowedForRole } from '../data/rbac';
+import { CenterModal } from './CenterModal';
 import { useConfirm } from './ConfirmDialog';
 import { Patient } from '../types/eopd';
 import {
@@ -33,7 +34,7 @@ interface PatientClinicalDossierProps {
   onEditPatient: (patient: Patient) => void;
 }
 
-type HistoryTab = 'ALL' | 'VISITS' | 'MEDICINES' | 'LABS' | 'BILLS';
+type HistoryTab = 'ALL' | 'HISTORY' | 'VISITS' | 'MEDICINES' | 'LABS' | 'BILLS';
 
 const subCardStyle: React.CSSProperties = {
   background: 'var(--bg-muted)',
@@ -209,7 +210,11 @@ export const PatientClinicalDossier: React.FC<PatientClinicalDossierProps> = ({
   const latestVisit = patientVisits[0];
   const latestAssignedDoc = latestVisit ? staff.find((s) => s.id === latestVisit.assignedDoctorId) : undefined;
   const latestAttendance = canDoctorAttendVisit(loggedInUser, staff, latestVisit, visits);
+  const modalLabReport = selectedLabCardId
+    ? patientLabs.find((l) => l.id === selectedLabCardId) || null
+    : null;
 
+  const showHistory = activeTab === 'ALL' || activeTab === 'HISTORY';
   const showVisits = activeTab === 'ALL' || activeTab === 'VISITS';
   const showMedicines = activeTab === 'ALL' || activeTab === 'MEDICINES';
   const showLabs = activeTab === 'ALL' || activeTab === 'LABS';
@@ -490,6 +495,7 @@ export const PatientClinicalDossier: React.FC<PatientClinicalDossierProps> = ({
       <div className="filter-pills" style={{ marginBottom: 0 }}>
         {[
           { id: 'ALL' as const, label: `All Clinic Cards (${patientVisits.length + patientLabs.length + patientBills.length})` },
+          { id: 'HISTORY' as const, label: `Complete History (${patientVisits.length})` },
           { id: 'VISITS' as const, label: `Visit Timeline (${patientVisits.length})` },
           { id: 'MEDICINES' as const, label: `Medicines Given (${allMedicineHistory.length})` },
           { id: 'LABS' as const, label: `Lab Reports (${patientLabs.length})` },
@@ -505,6 +511,123 @@ export const PatientClinicalDossier: React.FC<PatientClinicalDossierProps> = ({
           </button>
         ))}
       </div>
+
+      {/* 4B. Complete Hospital History Log (Visible to all Hospital Doctors & Staff) */}
+      {showHistory && (
+        <div className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+            <strong style={{ fontSize: 15, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Stethoscope size={16} /> Complete Patient History — Visits, Doctors, Medicines &amp; Lab Timings ({patientVisits.length})
+            </strong>
+            <span className="badge">Visible to All Hospital Doctors</span>
+          </div>
+          {patientVisits.length === 0 ? (
+            <div style={subCardStyle}>No visits recorded for {patient.name} yet.</div>
+          ) : (
+            <div style={{ overflowX: 'auto' }}>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Visit Time</th>
+                    <th>Attended Doctor</th>
+                    <th>Diagnosis &amp; Complaints</th>
+                    <th>Medicines &amp; Rx Time</th>
+                    <th>Lab Tests &amp; Timings</th>
+                    <th>Billing &amp; Time</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {patientVisits.map((v) => {
+                    const visitDoc = staff.find((s) => s.id === v.assignedDoctorId);
+                    const linkedRxList = patientRx.filter((r) => r.visitId === v.id);
+                    const linkedLabs = patientLabs.filter(
+                      (l) => l.visitId === v.id || linkedRxList.some((r) => r.id === l.prescriptionId)
+                    );
+                    const linkedBills = patientBills.filter((b) =>
+                      linkedRxList.some((r) => r.id === b.prescriptionId)
+                    );
+                    const doctorLabel = visitDoc?.name || linkedRxList[0]?.referredBy || v.assignedDoctorId || 'Unassigned';
+                    return (
+                      <tr key={`hist-${v.id}`}>
+                        <td style={{ fontSize: 12 }}>
+                          <strong>{formatClinicalDateTime(v.createdAt)}</strong>
+                          <div style={{ fontSize: 11, fontFamily: 'monospace', color: 'var(--text-muted)' }}>
+                            {v.id} · {v.triagePriority}
+                          </div>
+                        </td>
+                        <td style={{ fontSize: 12 }}>
+                          <strong>{doctorLabel}</strong>
+                          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                            Vitals: {v.createdByName || v.createdByUsername || 'Staff'}
+                          </div>
+                          {v.attendedAt && (
+                            <div style={{ fontSize: 11, color: '#15803d', marginTop: 2 }}>
+                              Attended: {formatClinicalDateTime(v.attendedAt)}
+                            </div>
+                          )}
+                        </td>
+                        <td style={{ fontSize: 12 }}>
+                          <div>
+                            <strong>{linkedRxList.map((r) => r.diagnosis).filter(Boolean).join(', ') || 'Pending'}</strong>
+                          </div>
+                          <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{v.complaints || '-'}</div>
+                        </td>
+                        <td style={{ fontSize: 12 }}>
+                          {linkedRxList.length > 0 ? (
+                            linkedRxList.map((rx) => (
+                              <div key={`hrx-${rx.id}`} style={{ marginBottom: 4 }}>
+                                <div>
+                                  {rx.items.map((it) => `${it.drugName} (${it.totalUnits})`).join(', ') || 'No medicines'}
+                                </div>
+                                <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                                  {rx.id} · {formatClinicalDateTime(rx.createdAt)}
+                                </div>
+                              </div>
+                            ))
+                          ) : (
+                            <span style={{ color: 'var(--text-muted)' }}>-</span>
+                          )}
+                        </td>
+                        <td style={{ fontSize: 12 }}>
+                          {linkedLabs.length > 0 ? (
+                            linkedLabs.map((lab) => (
+                              <div key={`hlab-${lab.id}`} style={{ marginBottom: 4 }}>
+                                <strong>{lab.testName}</strong> ({formatLabStatusLabel(lab.status)})
+                                <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                                  {lab.sampleCollectedTime ? `Sample: ${formatClinicalDateTime(lab.sampleCollectedTime)}` : 'Sample: Pending'}
+                                  {lab.reportedTime ? ` · Done: ${formatClinicalDateTime(lab.reportedTime)}` : ''}
+                                </div>
+                              </div>
+                            ))
+                          ) : (
+                            <span style={{ color: 'var(--text-muted)' }}>No labs</span>
+                          )}
+                        </td>
+                        <td style={{ fontSize: 12 }}>
+                          {linkedBills.length > 0 ? (
+                            linkedBills.map((b) => (
+                              <div key={`hbill-${b.saleId}`} style={{ marginBottom: 4 }}>
+                                <span className="badge flow-badge-DOCTOR">Paid ₹{b.totalAmount.toFixed(2)}</span>
+                                <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+                                  {b.saleId} · {formatClinicalDateTime(b.createdAt)}
+                                </div>
+                              </div>
+                            ))
+                          ) : linkedRxList.length > 0 ? (
+                            <span className="badge flow-badge-ALERT">Unpaid</span>
+                          ) : (
+                            <span style={{ color: 'var(--text-muted)' }}>-</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 5. Visit-by-Visit Encounter Cards */}
       {showVisits && (
@@ -575,6 +698,11 @@ export const PatientClinicalDossier: React.FC<PatientClinicalDossierProps> = ({
                     <div style={subCardStyle}>
                       <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>Attended By (Doctor)</div>
                       <strong style={{ display: 'block', marginTop: 2 }}>{attendedDoctor}</strong>
+                      {v.attendedAt && (
+                        <div style={{ fontSize: 11, color: '#15803d', marginTop: 2 }}>
+                          Attended: {formatClinicalDateTime(v.attendedAt)}
+                        </div>
+                      )}
                     </div>
                     <div style={subCardStyle}>
                       <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>Diagnosis</div>
@@ -872,7 +1000,7 @@ export const PatientClinicalDossier: React.FC<PatientClinicalDossierProps> = ({
                 return (
                   <div
                     key={rep.id}
-                    onClick={() => setSelectedLabCardId(isLabSelected ? null : rep.id)}
+                    onClick={() => setSelectedLabCardId(rep.id)}
                     style={{
                       ...outlinedCardStyle,
                       cursor: 'pointer',
@@ -887,50 +1015,8 @@ export const PatientClinicalDossier: React.FC<PatientClinicalDossierProps> = ({
                       {formatClinicalDateTime(rep.reportedTime || rep.sampleCollectedTime)} · Dr: {rep.referredByDoctor || '-'}
                     </div>
                     <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>
-                      {isLabSelected ? 'Selected · Click to collapse' : 'Click card to view lab results'}
+                      Click card to view lab report
                     </div>
-                    {isLabSelected && (
-                      <div
-                        onClick={(e) => e.stopPropagation()}
-                        style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border-subtle)', cursor: 'default' }}
-                      >
-                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                          {rep.id} · Barcode: {rep.barcode} · MLT: {rep.mltName || '-'}
-                        </div>
-                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
-                          {rep.sampleCollectedTime ? `Sample: ${formatClinicalDateTime(rep.sampleCollectedTime)}` : 'Sample: Pending'}
-                          {rep.reportedTime ? ` · Completed: ${formatClinicalDateTime(rep.reportedTime)}` : ''}
-                        </div>
-                        {rep.results.length > 0 && (
-                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 6, marginTop: 6 }}>
-                            {rep.results.map((r, i) => (
-                              <div key={`${rep.id}-res-${i}`} style={subCardStyle}>
-                                <div style={{ fontWeight: 600 }}>{r.parameter}</div>
-                                <div>
-                                  <b>{r.value || '-'}</b> {r.unit} ({r.flag})
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                        {rep.interpretations && (
-                          <div style={{ ...subCardStyle, marginTop: 6 }}>Interpretation: {rep.interpretations}</div>
-                        )}
-                        {canOpenLabPrint && isLabReportReady(rep.status) && (
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            style={{ marginTop: 8 }}
-                            onClick={() => {
-                              setSelectedLabReportId(rep.id);
-                              navigate('Lab_Report_Print_Page');
-                            }}
-                          >
-                            <Printer size={12} /> View / Print Report
-                          </button>
-                        )}
-                      </div>
-                    )}
                   </div>
                 );
               })}
@@ -1000,6 +1086,109 @@ export const PatientClinicalDossier: React.FC<PatientClinicalDossierProps> = ({
           )}
         </div>
       )}
+
+      {/* Centered Lab Report Modal */}
+      <CenterModal
+        open={Boolean(modalLabReport)}
+        maxWidth={780}
+        title={modalLabReport ? `Lab Report · ${modalLabReport.testName}` : 'Lab Report'}
+        badge={
+          modalLabReport ? (
+            <span className="badge">{formatLabStatusLabel(modalLabReport.status)}</span>
+          ) : undefined
+        }
+        onClose={() => setSelectedLabCardId(null)}
+      >
+        {modalLabReport && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8 }}>
+              <div style={subCardStyle}>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>Patient</div>
+                <strong>{patient.name}</strong>
+                <div style={{ fontSize: 11.5, fontFamily: 'monospace' }}>{patient.mrn}</div>
+              </div>
+              <div style={subCardStyle}>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>Report &amp; Barcode</div>
+                <strong style={{ fontFamily: 'monospace' }}>{modalLabReport.id}</strong>
+                <div style={{ fontSize: 11.5, fontFamily: 'monospace' }}>Barcode: {modalLabReport.barcode}</div>
+              </div>
+              <div style={subCardStyle}>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>Doctor &amp; MLT</div>
+                <strong>{modalLabReport.referredByDoctor || '-'}</strong>
+                <div style={{ fontSize: 11.5 }}>MLT: {modalLabReport.mltName || '-'}</div>
+              </div>
+              <div style={subCardStyle}>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>Timings</div>
+                <div style={{ fontSize: 11.5 }}>
+                  Sample: {modalLabReport.sampleCollectedTime ? formatClinicalDateTime(modalLabReport.sampleCollectedTime) : 'Pending'}
+                </div>
+                <div style={{ fontSize: 11.5 }}>
+                  Completed: {modalLabReport.reportedTime ? formatClinicalDateTime(modalLabReport.reportedTime) : 'Pending'}
+                </div>
+              </div>
+            </div>
+
+            {modalLabReport.results.length > 0 ? (
+              <div style={{ overflowX: 'auto' }}>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Parameter</th>
+                      <th>Result</th>
+                      <th>Unit</th>
+                      <th>Reference Range</th>
+                      <th>Flag</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {modalLabReport.results.map((r, i) => (
+                      <tr key={`${modalLabReport.id}-mres-${i}`}>
+                        <td><strong>{r.parameter}</strong></td>
+                        <td><strong>{r.value || '-'}</strong></td>
+                        <td>{r.unit || '-'}</td>
+                        <td>{r.refRange || '-'}</td>
+                        <td>
+                          <span className={`badge ${r.flag && r.flag !== 'Normal' ? 'flow-badge-ALERT' : ''}`}>
+                            {r.flag || 'Normal'}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div style={subCardStyle}>No parameter results entered yet.</div>
+            )}
+
+            {modalLabReport.interpretations && (
+              <div style={subCardStyle}>
+                <strong>Clinical Interpretation:</strong> {modalLabReport.interpretations}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, paddingTop: 6 }}>
+              {canOpenLabPrint && isLabReportReady(modalLabReport.status) && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  onClick={() => {
+                    const repId = modalLabReport.id;
+                    setSelectedLabCardId(null);
+                    setSelectedLabReportId(repId);
+                    navigate('Lab_Report_Print_Page');
+                  }}
+                >
+                  <Printer size={12} /> View / Print Full Report
+                </button>
+              )}
+              <button type="button" className="btn btn-sm" onClick={() => setSelectedLabCardId(null)}>
+                Close
+              </button>
+            </div>
+          </div>
+        )}
+      </CenterModal>
     </div>
   );
 };

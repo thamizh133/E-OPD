@@ -17,6 +17,7 @@ export type PageId =
   | 'Existing_Patient_Details_page'
   | 'Patient_Vitals_page'
   | 'Patient_Triage_page'
+  | 'Prescribed_Patients_Page'
   | 'Pharmacist_Signup_page'
   | 'Lab_Technician_Signup_page'
   | 'Doctor_Profile_Page'
@@ -150,6 +151,10 @@ export interface VisitEntry {
   triageCriteria: string;
   stage: VisitStage;
   assignedDoctorId: string;
+  attended?: boolean;
+  attendedAt?: string;
+  attendedByDoctorId?: string;
+  attendedByDoctorName?: string;
   createdAt: string;
   createdByUsername?: string;
   createdByName?: string;

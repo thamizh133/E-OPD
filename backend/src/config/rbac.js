@@ -4,7 +4,7 @@ export const RBAC_MATRIX = {
     staff_profiles: 'CRUD',
     patient_profile: 'CRUD',
     patient_vitals: 'READ',
-    patient_triage: 'READ',
+    patient_triage: 'CRU',
     e_prescription: 'READ',
     lab_tests_catalog: 'CRUD',
     lab_report: 'READ',

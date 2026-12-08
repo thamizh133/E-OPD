@@ -18,6 +18,7 @@ import {
   NewPatientSignupPage,
   PatientTriagePage,
   PatientVitalsPage,
+  PrescribedPatientsPage,
 } from './pages/PatientFlowPages';
 import { EPrescriptionGenerationPage, EPrescriptionViewPage } from './pages/PrescriptionPages';
 import {
@@ -78,6 +79,8 @@ const PageRouter: React.FC = () => {
         return <PatientVitalsPage />;
       case 'Patient_Triage_page':
         return <PatientTriagePage />;
+      case 'Prescribed_Patients_Page':
+        return <PrescribedPatientsPage />;
       case 'E_Prescription_Generation':
         return <EPrescriptionGenerationPage />;
       case 'E_Prescription_View':

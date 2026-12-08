@@ -5,14 +5,18 @@ import { canCreate, canDelete } from '../data/rbac';
 import { Barcode } from '../components/Barcode';
 import { CenterModal } from '../components/CenterModal';
 import { useConfirm } from '../components/ConfirmDialog';
+import { SearchableSelect } from '../components/SearchableSelect';
 import {
   canActorEditRecord,
   canDoctorAttendVisit,
   computeBmi,
+  formatClinicalDateTime,
+  formatLabStatusLabel,
   formatShortClinicalDate,
   getLoggedInDoctor,
+  isVisitAttended,
 } from '../utils/clinical';
-import { PrescriptionMedicineRow } from '../types/eopd';
+import { PageId, PrescriptionMedicineRow } from '../types/eopd';
 
 export const EPrescriptionGenerationPage: React.FC = () => {
   const {
@@ -22,9 +26,12 @@ export const EPrescriptionGenerationPage: React.FC = () => {
     patients,
     visits,
     prescriptions,
+    labReports,
+    bills,
     staff,
     inventory,
     labCatalog,
+    previousPage,
     selectedVisitId,
     setSelectedVisitId,
     savePrescription,
@@ -39,25 +46,61 @@ export const EPrescriptionGenerationPage: React.FC = () => {
   const sortedVisits = [...visits].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
-  const myDefaultVisit = loggedInDoctor
-    ? sortedVisits.find((v) => canDoctorAttendVisit(loggedInUser, staff, v, visits).allowed)
-    : undefined;
-  const visit = sortedVisits.find((v) => v.id === selectedVisitId) || myDefaultVisit || sortedVisits[0];
+  const priorityRank: Record<'Urgent' | 'Priority' | 'Normal', number> = {
+    Urgent: 0,
+    Priority: 1,
+    Normal: 2,
+  };
+  const [activeVisitId, setActiveVisitId] = useState(() =>
+    previousPage === 'Patient_Triage_page' && selectedVisitId ? selectedVisitId : ''
+  );
+  const unattendedVisits = sortedVisits
+    .filter((v) => {
+      if (v.id === activeVisitId) return true;
+      const alreadyPrescribed = prescriptions.some((rx) => rx.visitId === v.id);
+      if (alreadyPrescribed || v.stage === 'Completed' || isVisitAttended(v, prescriptions)) {
+        return false;
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      const pDiff = (priorityRank[a.triagePriority] ?? 9) - (priorityRank[b.triagePriority] ?? 9);
+      if (pDiff !== 0) return pDiff;
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+  const visit = activeVisitId ? sortedVisits.find((v) => v.id === activeVisitId) : undefined;
   const patient = patients.find((p) => p.mrn === visit?.patientMrn);
-  const doctor = doctors.find((d) => d.id === visit?.assignedDoctorId) || loggedInDoctor || doctors[0];
+  const doctor = visit
+    ? doctors.find((d) => d.id === visit.assignedDoctorId) || loggedInDoctor || doctors[0]
+    : loggedInDoctor;
 
   const attendance = canDoctorAttendVisit(loggedInUser, staff, visit, visits);
+  const visitAttended = isVisitAttended(visit, prescriptions);
   const existingRxForVisit = visit ? prescriptions.find((r) => r.visitId === visit.id) : undefined;
   const rxEditableByActor = !existingRxForVisit || canActorEditRecord(loggedInUser, existingRxForVisit);
-  const allowed = baseAllowed && attendance.allowed && rxEditableByActor;
+  const allowed = baseAllowed && Boolean(visit) && visitAttended && attendance.allowed && rxEditableByActor;
+  const [showPatientHistory, setShowPatientHistory] = useState(true);
 
-  const [complaints, setComplaints] = useState(visit?.complaints || '');
+  const patientVisitHistory = patient
+    ? sortedVisits.filter((v) => v.patientMrn === patient.mrn)
+    : [];
+  const patientRxHistory = patient
+    ? prescriptions.filter((r) => r.patientMrn === patient.mrn)
+    : [];
+  const patientLabHistory = patient
+    ? labReports.filter((l) => l.patientMrn === patient.mrn)
+    : [];
+  const patientBillHistory = patient
+    ? bills.filter((b) => b.patientMrn === patient.mrn)
+    : [];
+
+  const [complaints, setComplaints] = useState('');
   const [clinicalFindings, setClinicalFindings] = useState('');
   const [diagnosis, setDiagnosis] = useState('');
   const [notes, setNotes] = useState('');
-  const [proceduresConducted, setProceduresConducted] = useState('None');
+  const [proceduresConducted, setProceduresConducted] = useState('');
   const [surgicalIntervention, setSurgicalIntervention] = useState(false);
-  const [advice, setAdvice] = useState('Avoid oily and spicy food.');
+  const [advice, setAdvice] = useState('');
   const [followUpDate, setFollowUpDate] = useState('');
   const [labTestMode, setLabTestMode] = useState<'Grouped' | 'Individual'>('Grouped');
   const [labTestsRequested, setLabTestsRequested] = useState<string[]>([]);
@@ -66,19 +109,7 @@ export const EPrescriptionGenerationPage: React.FC = () => {
     setComplaints(visit?.complaints || '');
   }, [visit?.id, visit?.complaints]);
 
-  const [rows, setRows] = useState<PrescriptionMedicineRow[]>([
-    {
-      inventoryId: drugInventory[0]?.id || '',
-      formType: 'Tablet',
-      drugName: drugInventory[0]?.genericName || 'Paracetamol',
-      strength: '500mg',
-      durationDays: 5,
-      dietPreference: 'After food',
-      dosage: { morning: '1', afternoon: '0', evening: '0', night: '1' },
-      specialOrders: '',
-      totalUnits: 10,
-    },
-  ]);
+  const [rows, setRows] = useState<PrescriptionMedicineRow[]>([]);
 
   const addRow = () => {
     const first = drugInventory[0];
@@ -124,6 +155,7 @@ export const EPrescriptionGenerationPage: React.FC = () => {
       advice,
       followUpDate,
     });
+    setSelectedVisitId('');
     navigate('E_Prescription_View');
   };
 
@@ -146,7 +178,13 @@ export const EPrescriptionGenerationPage: React.FC = () => {
           </div>
         )}
 
-        {baseAllowed && !attendance.allowed && (
+        {baseAllowed && Boolean(visit) && !visitAttended && (
+          <div className="badge flow-badge-ALERT" style={{ padding: '8px 12px', borderRadius: 8, marginBottom: 12, whiteSpace: 'normal' }}>
+            Mark patient as Attended in Triage &amp; Waiting List before generating a prescription.
+          </div>
+        )}
+
+        {baseAllowed && Boolean(visit) && !attendance.allowed && (
           <div className="badge flow-badge-ALERT" style={{ padding: '8px 12px', borderRadius: 8, marginBottom: 12, whiteSpace: 'normal' }}>
             {attendance.reason || 'Only the assigned doctor can attend this visit.'}
           </div>
@@ -163,33 +201,50 @@ export const EPrescriptionGenerationPage: React.FC = () => {
         <div className="card" style={{ background: 'var(--bg-muted)', marginBottom: 14, fontSize: 12.5 }}>
           <div className="form-grid">
             <div className="field">
-              <label>Select Active Visit</label>
-              <select value={visit?.id || ''} onChange={(e) => setSelectedVisitId(e.target.value)}>
-                {sortedVisits.map((v) => {
+              <label>Select Patient / Active Visit<span className="req">*</span></label>
+              <SearchableSelect
+                required
+                value={activeVisitId}
+                onChange={setActiveVisitId}
+                placeholder="-- Select Patient / Active Visit --"
+                searchPlaceholder="Search patient by Name, MRN, Visit ID, or Doctor..."
+                options={unattendedVisits.map((v) => {
                   const p = patients.find((pt) => pt.mrn === v.patientMrn);
                   const d = staff.find((s) => s.id === v.assignedDoctorId);
-                  const att = canDoctorAttendVisit(loggedInUser, staff, v, visits);
-                  return (
-                    <option key={v.id} value={v.id}>
-                      {v.id} ({formatShortClinicalDate(v.createdAt)}) — {p?.name || v.patientMrn} · Dr: {d?.name || v.assignedDoctorId}{' '}
-                      {currentRole === 'DOCTOR' ? (att.allowed ? '[Your Patient]' : '[Locked]') : ''}
-                    </option>
-                  );
+                  return {
+                    value: v.id,
+                    label: `${p?.name || v.patientMrn} (${v.patientMrn}) · ${v.id}`,
+                    sublabel: `${formatShortClinicalDate(v.createdAt)} · ${v.triagePriority} · Dr: ${d?.name || v.assignedDoctorId}`,
+                    searchText: `${v.id} ${v.patientMrn} ${p?.name || ''} ${p?.phoneNumber || ''} ${d?.name || ''} ${v.triagePriority}`,
+                  };
                 })}
-              </select>
+              />
             </div>
             <div>
               <strong>Clinic & Doctor (Prefetched)</strong>
               <div>{clinic.establishmentName} · {clinic.contactNumber}</div>
-              <div>{doctor?.name} ({doctor?.degree} · Reg: {doctor?.registrationNumber})</div>
+              <div>
+                {doctor ? `${doctor.name} (${doctor.degree} · Reg: ${doctor.registrationNumber})` : 'Select a patient visit'}
+              </div>
             </div>
             <div>
               <strong>Patient & Vitals (Prefetched)</strong>
-              <div>{patient?.name} ({patient?.age}y / {patient?.sex}) · {patient?.mrn}</div>
-              <div>
-                Temp {visit?.tempF}°F · SpO2 {visit?.spo2}% · PR {visit?.pr} · BP {visit?.bp} · {visit?.weightKg}kg / {visit?.heightCm}cm
-                {visit ? ` · BMI ${computeBmi(visit.weightKg, visit.heightCm).bmi} (${computeBmi(visit.weightKg, visit.heightCm).category})` : ''}
-              </div>
+              {patient && visit ? (
+                <>
+                  <div>{patient.name} ({patient.age}y / {patient.sex}) · {patient.mrn}</div>
+                  <div>
+                    Temp {visit.tempF}°F · SpO2 {visit.spo2}% · PR {visit.pr} · BP {visit.bp} · {visit.weightKg}kg / {visit.heightCm}cm
+                    {` · BMI ${computeBmi(visit.weightKg, visit.heightCm).bmi} (${computeBmi(visit.weightKg, visit.heightCm).category})`}
+                  </div>
+                  {visit.attendedAt && (
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                      Attended: {formatClinicalDateTime(visit.attendedAt)}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div style={{ color: 'var(--text-muted)' }}>Select a patient / active visit to prefetch vitals.</div>
+              )}
               {patient?.allergies && (
                 <div style={{ marginTop: 4 }}>
                   <span className="badge flow-badge-ALERT">Allergies: {patient.allergies}</span>
@@ -198,6 +253,120 @@ export const EPrescriptionGenerationPage: React.FC = () => {
             </div>
           </div>
         </div>
+
+        {patient && (
+          <div className="card" style={{ background: '#ffffff', marginBottom: 14, border: '1px solid var(--border-subtle)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <strong style={{ fontSize: 13.5 }}>
+                Patient Clinical History ({patientVisitHistory.length} Visits · {patientRxHistory.length} E-Rx · {patientLabHistory.length} Labs)
+              </strong>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setShowPatientHistory((v) => !v)}
+              >
+                {showPatientHistory ? 'Hide History' : 'Show Full History'}
+              </button>
+            </div>
+            {showPatientHistory && (
+              <div style={{ overflowX: 'auto', marginTop: 10 }}>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Visit Date &amp; Time</th>
+                      <th>Attended Doctor</th>
+                      <th>Diagnosis &amp; Complaints</th>
+                      <th>Medicines &amp; Rx Time</th>
+                      <th>Lab Tests &amp; Timings</th>
+                      <th>Bill &amp; Time</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {patientVisitHistory.map((hv) => {
+                      const hDoc = staff.find((s) => s.id === hv.assignedDoctorId);
+                      const hRx = patientRxHistory.filter((r) => r.visitId === hv.id);
+                      const hLabs = patientLabHistory.filter(
+                        (l) => l.visitId === hv.id || hRx.some((r) => r.id === l.prescriptionId)
+                      );
+                      const hBills = patientBillHistory.filter((b) =>
+                        hRx.some((r) => r.id === b.prescriptionId)
+                      );
+                      return (
+                        <tr key={`doc-hist-${hv.id}`}>
+                          <td style={{ fontSize: 12 }}>
+                            <strong>{formatClinicalDateTime(hv.createdAt)}</strong>
+                            <div style={{ fontSize: 11, fontFamily: 'monospace', color: 'var(--text-muted)' }}>
+                              {hv.id} · {hv.triagePriority}
+                            </div>
+                          </td>
+                          <td style={{ fontSize: 12 }}>
+                            <strong>{hDoc?.name || hRx[0]?.referredBy || hv.assignedDoctorId || '-'}</strong>
+                          </td>
+                          <td style={{ fontSize: 12 }}>
+                            <strong>{hRx.map((r) => r.diagnosis).filter(Boolean).join(', ') || 'Pending'}</strong>
+                            <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{hv.complaints || '-'}</div>
+                          </td>
+                          <td style={{ fontSize: 12 }}>
+                            {hRx.length > 0 ? (
+                              hRx.map((rx) => (
+                                <div key={`drx-${rx.id}`} style={{ marginBottom: 3 }}>
+                                  <div>{rx.items.map((it) => `${it.drugName} (${it.totalUnits})`).join(', ') || '-'}</div>
+                                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                                    {rx.id} · {formatClinicalDateTime(rx.createdAt)}
+                                  </div>
+                                </div>
+                              ))
+                            ) : (
+                              <span style={{ color: 'var(--text-muted)' }}>-</span>
+                            )}
+                          </td>
+                          <td style={{ fontSize: 12 }}>
+                            {hLabs.length > 0 ? (
+                              hLabs.map((lab) => (
+                                <div key={`dlab-${lab.id}`} style={{ marginBottom: 3 }}>
+                                  <strong>{lab.testName}</strong> ({formatLabStatusLabel(lab.status)})
+                                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                                    {lab.sampleCollectedTime ? `Sample: ${formatClinicalDateTime(lab.sampleCollectedTime)}` : 'Sample: Pending'}
+                                    {lab.reportedTime ? ` · Done: ${formatClinicalDateTime(lab.reportedTime)}` : ''}
+                                  </div>
+                                </div>
+                              ))
+                            ) : (
+                              <span style={{ color: 'var(--text-muted)' }}>No labs</span>
+                            )}
+                          </td>
+                          <td style={{ fontSize: 12 }}>
+                            {hBills.length > 0 ? (
+                              hBills.map((b) => (
+                                <div key={`dbill-${b.saleId}`}>
+                                  <span className="badge flow-badge-DOCTOR">Paid ₹{b.totalAmount.toFixed(2)}</span>
+                                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+                                    {formatClinicalDateTime(b.createdAt)}
+                                  </div>
+                                </div>
+                              ))
+                            ) : hRx.length > 0 ? (
+                              <span className="badge flow-badge-ALERT">Unpaid</span>
+                            ) : (
+                              <span style={{ color: 'var(--text-muted)' }}>-</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {patientVisitHistory.length === 0 && (
+                      <tr>
+                        <td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                          No visit history recorded yet.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
 
         {patient?.allergies &&
           rows.some((r) =>
@@ -213,7 +382,7 @@ export const EPrescriptionGenerationPage: React.FC = () => {
           )}
 
         <form onSubmit={handleGenerate} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div className="form-grid">
+          <div className="form-grid" style={{ alignItems: 'end' }}>
             <div className="field">
               <label>Chief Complaints</label>
               <input disabled={!allowed} value={complaints} onChange={(e) => setComplaints(e.target.value)} />
@@ -227,9 +396,9 @@ export const EPrescriptionGenerationPage: React.FC = () => {
               <input required disabled={!allowed} value={diagnosis} onChange={(e) => setDiagnosis(e.target.value)} placeholder="Primary diagnosis" />
             </div>
             <div className="field">
-              <label>Procedures Conducted / Surgical Intervention</label>
+              <label>Procedures / Surgical</label>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <input disabled={!allowed} value={proceduresConducted} onChange={(e) => setProceduresConducted(e.target.value)} />
+                <input disabled={!allowed} value={proceduresConducted} onChange={(e) => setProceduresConducted(e.target.value)} placeholder="None / procedure" />
                 <label style={{ display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap', fontSize: 12 }}>
                   <input
                     type="checkbox"
@@ -474,6 +643,7 @@ export const EPrescriptionViewPage: React.FC = () => {
     staff,
     bills,
     globalSearch,
+    previousPage,
     selectedPrescriptionId,
     setSelectedPrescriptionId,
     deletePrescription,
@@ -481,6 +651,11 @@ export const EPrescriptionViewPage: React.FC = () => {
   } = useEopd();
 
   const [previewId, setPreviewId] = useState<string | null>(selectedPrescriptionId || null);
+  const [returnToPage] = useState<PageId | null>(() =>
+    selectedPrescriptionId && previousPage && previousPage !== 'E_Prescription_View'
+      ? previousPage
+      : null
+  );
   const canGen = canCreate(currentRole, 'e_prescription');
   const canDel = canDelete(currentRole, 'e_prescription');
   const confirm = useConfirm();
@@ -496,6 +671,14 @@ export const EPrescriptionViewPage: React.FC = () => {
   const patient = patients.find((p) => p.mrn === rx?.patientMrn);
   const visit = visits.find((v) => v.id === rx?.visitId);
   const doctor = staff.find((s) => s.id === rx?.doctorId);
+
+  const handleClosePreview = () => {
+    setPreviewId(null);
+    setSelectedPrescriptionId('');
+    if (returnToPage) {
+      navigate(returnToPage);
+    }
+  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -622,10 +805,7 @@ export const EPrescriptionViewPage: React.FC = () => {
             <span className="badge flow-badge-ALERT">SURGICAL INTERVENTION</span>
           ) : undefined
         }
-        onClose={() => {
-          setPreviewId(null);
-          setSelectedPrescriptionId('');
-        }}
+        onClose={handleClosePreview}
       >
         {rx && (
           <>
@@ -646,10 +826,7 @@ export const EPrescriptionViewPage: React.FC = () => {
               )}
               <button
                 className="btn btn-sm"
-                onClick={() => {
-                  setPreviewId(null);
-                  setSelectedPrescriptionId('');
-                }}
+                onClick={handleClosePreview}
               >
                 Close
               </button>

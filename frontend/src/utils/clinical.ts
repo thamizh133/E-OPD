@@ -242,6 +242,10 @@ export function canDoctorAttendVisit(
   return { allowed: true, assignedDoctor };
 }
 
+export function isVisitAttended(visit?: VisitEntry, _prescriptions: EPrescription[] = []): boolean {
+  return Boolean(visit?.attended);
+}
+
 /**
  * Derives longitudinal diagnosis summary and non-prescriptive rule-based clinical predictions
  * strictly from a patient's recorded visits, vitals, prescriptions, chronic diseases, and labs.

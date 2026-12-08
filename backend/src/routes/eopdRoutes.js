@@ -303,7 +303,11 @@ router.post('/patients/bulk', requireAuth, requirePerm('patient_profile', 'creat
 router.post('/visits', requireAuth, (req, res, next) => {
   const role = req.auth?.user?.role;
   const v = req.body;
-  if (hasAccess(role, 'patient_vitals', 'create') || (role === 'PHARMACIST' && v?.stage === 'Completed')) {
+  if (
+    hasAccess(role, 'patient_vitals', 'create') ||
+    hasAccess(role, 'patient_triage', 'edit') ||
+    (role === 'PHARMACIST' && v?.stage === 'Completed')
+  ) {
     return next();
   }
   return res.status(403).json({ error: `Forbidden: role ${role || 'NONE'} cannot update visit` });
