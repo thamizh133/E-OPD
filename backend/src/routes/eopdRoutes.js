@@ -114,6 +114,7 @@ router.get('/bootstrap', requireAuth, async (req, res) => {
         labReports: data.labReports.filter((r) => r.patientMrn === mrn),
         bills: data.bills.filter((b) => b.patientMrn === mrn),
         alerts: [],
+        dischargeSummaries: [],
       });
     }
     return res.json(data);
@@ -510,6 +511,43 @@ router.delete('/prescriptions/:id', requireAuth, requirePerm('e_prescription', '
     }
     await pool.query('DELETE FROM eopd_prescriptions WHERE id = ?', [req.params.id]);
     return res.json({ prescriptions: await fetchAll('eopd_prescriptions') });
+  } catch (err) {
+    return res.status(500).json({ error: String(err) });
+  }
+});
+
+router.get('/discharge-summaries', requireAuth, requirePerm('discharge_summary', 'read'), async (_req, res) => {
+  try {
+    return res.json({ dischargeSummaries: await fetchAll('eopd_discharge_summaries', 'updated_at DESC') });
+  } catch (err) {
+    return res.status(500).json({ error: String(err) });
+  }
+});
+
+router.post('/discharge-summaries', requireAuth, requirePerm('discharge_summary', 'create'), async (req, res) => {
+  try {
+    const summary = req.body;
+    const user = req.auth?.user;
+    if (!summary?.id || !summary?.patientMrn) {
+      return res.status(400).json({ error: 'id and patientMrn are required' });
+    }
+    const [existingRows] = await pool.query('SELECT data FROM eopd_discharge_summaries WHERE id = ? LIMIT 1', [summary.id]);
+    const existing = existingRows.length > 0 ? parseJsonCol(existingRows[0].data) : null;
+    const stamped = stampOwnership(summary, existing, user);
+    await pool.query(
+      'INSERT INTO eopd_discharge_summaries (id, patient_mrn, data) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE patient_mrn = VALUES(patient_mrn), data = VALUES(data)',
+      [stamped.id, stamped.patientMrn, JSON.stringify(stamped)]
+    );
+    return res.json({ dischargeSummaries: await fetchAll('eopd_discharge_summaries', 'updated_at DESC') });
+  } catch (err) {
+    return res.status(500).json({ error: String(err) });
+  }
+});
+
+router.delete('/discharge-summaries/:id', requireAuth, requirePerm('discharge_summary', 'delete'), async (req, res) => {
+  try {
+    await pool.query('DELETE FROM eopd_discharge_summaries WHERE id = ?', [req.params.id]);
+    return res.json({ dischargeSummaries: await fetchAll('eopd_discharge_summaries', 'updated_at DESC') });
   } catch (err) {
     return res.status(500).json({ error: String(err) });
   }

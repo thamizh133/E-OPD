@@ -4,6 +4,7 @@ import {
   BillLineItem,
   BillRecord,
   ClinicRegistration,
+  DischargeSummary,
   EPrescription,
   InventoryItem,
   LabReport,
@@ -32,6 +33,7 @@ interface PersistedState {
   labReports: LabReport[];
   bills: BillRecord[];
   alerts: AlertDialogue[];
+  dischargeSummaries: DischargeSummary[];
 }
 
 export interface SessionUser {
@@ -63,6 +65,7 @@ function loadInitialState(): PersistedState {
     labReports: [],
     bills: [],
     alerts: [],
+    dischargeSummaries: [],
   };
 }
 
@@ -127,6 +130,8 @@ interface EopdContextValue extends PersistedState {
   ) => BillRecord;
   acknowledgeAlert: (id: string) => void;
   addAlert: (alert: Omit<AlertDialogue, 'id' | 'timestamp' | 'acknowledged'>) => void;
+  saveDischargeSummary: (summary: Omit<DischargeSummary, 'id' | 'createdAt'> & { id?: string }) => DischargeSummary;
+  deleteDischargeSummary: (id: string) => void;
   resetDemoData: () => void;
 }
 
@@ -169,6 +174,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
         labReports: data.labReports,
         bills: data.bills,
         alerts: data.alerts,
+        dischargeSummaries: data.dischargeSummaries || [],
       }));
       setSelectedPatientMrn((cur) => cur || data.patients[0]?.mrn || '');
       setSelectedVisitId((cur) => cur || data.visits[0]?.id || '');
@@ -893,6 +899,48 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
       .catch((err) => handleDbError('Save lab report failed', err));
   };
 
+  const saveDischargeSummary = (
+    input: Omit<DischargeSummary, 'id' | 'createdAt'> & { id?: string }
+  ): DischargeSummary => {
+    const existing = input.id ? state.dischargeSummaries.find((d) => d.id === input.id) : undefined;
+    const summary: DischargeSummary = {
+      ...input,
+      id: input.id || `DS-2026-${String(state.dischargeSummaries.length + 1).padStart(3, '0')}`,
+      createdAt: existing?.createdAt || new Date().toISOString(),
+      createdByUsername: existing?.createdByUsername || loggedInUser?.username || '',
+      createdByName: existing?.createdByName || loggedInUser?.name || '',
+      createdByRole: existing?.createdByRole || loggedInUser?.role || state.currentRole,
+      updatedByUsername: loggedInUser?.username || '',
+      updatedByName: loggedInUser?.name || '',
+      updatedByRole: loggedInUser?.role || state.currentRole,
+    };
+    setState((prev) => {
+      const exists = prev.dischargeSummaries.some((d) => d.id === summary.id);
+      return {
+        ...prev,
+        dischargeSummaries: exists
+          ? prev.dischargeSummaries.map((d) => (d.id === summary.id ? summary : d))
+          : [summary, ...prev.dischargeSummaries],
+      };
+    });
+    void eopdDb
+      .upsertDischargeSummary(summary)
+      .then((res) => setState((prev) => ({ ...prev, dischargeSummaries: res.dischargeSummaries })))
+      .catch((err) => handleDbError('Save discharge summary failed', err));
+    return summary;
+  };
+
+  const deleteDischargeSummary = (id: string) => {
+    setState((prev) => ({
+      ...prev,
+      dischargeSummaries: prev.dischargeSummaries.filter((d) => d.id !== id),
+    }));
+    void eopdDb
+      .deleteDischargeSummary(id)
+      .then((res) => setState((prev) => ({ ...prev, dischargeSummaries: res.dischargeSummaries })))
+      .catch((err) => handleDbError('Delete discharge summary failed', err));
+  };
+
   const finalizeBill = (
     billType: 'E-Prescription' | 'Proprietary',
     items: BillLineItem[],
@@ -1110,6 +1158,8 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
         finalizeBill,
         acknowledgeAlert,
         addAlert,
+        saveDischargeSummary,
+        deleteDischargeSummary,
         resetDemoData,
       }}
     >

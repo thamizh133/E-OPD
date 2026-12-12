@@ -37,7 +37,8 @@ export type PageId =
   | 'Patient_Records_Page'
   | 'Patient_Reports_Page'
   | 'Patient_Bills_Page'
-  | 'Activity_Log_Page';
+  | 'Activity_Log_Page'
+  | 'Discharge_Summary_Page';
 
 export interface ClinicRegistration {
   id: string;
@@ -336,4 +337,157 @@ export interface AuditLogEntry {
   entity_id: string;
   ip_address: string;
   created_at: string;
+}
+
+export type DischargeTemplateId =
+  | 'NABH_6TH_ED'
+  | 'STANDARD_PLAIN'
+  | 'SURGICAL_POSTOP'
+  | 'MATERNITY_NEONATAL'
+  | 'DAYCARE_SHORT_STAY'
+  | 'EMERGENCY_ICU';
+
+export type DischargeType =
+  | 'Routine / Planned'
+  | 'LAMA / DAMA'
+  | 'Referred / Transferred'
+  | 'Death Summary';
+
+export interface DischargeVitals {
+  tempF: string;
+  pulse: string;
+  bp: string;
+  rr: string;
+  spo2: string;
+  oxygenSupport?: string;
+  painScore?: string;
+}
+
+export interface DischargeInvestigationRow {
+  date: string;
+  modality: string;
+  keyFindings: string;
+  remarks: string;
+}
+
+export interface DischargeMedicationRow {
+  genericBrandName: string;
+  strength: string;
+  route: string;
+  frequencyTiming: string;
+  duration: string;
+  instructions: string;
+}
+
+export interface DischargeSurgicalDetails {
+  surgeryDateTime: string;
+  anatomicalSite: string;
+  surgeonName: string;
+  anesthetistName: string;
+  anesthesiaType: string;
+  intraOpFindings: string;
+  implantName: string;
+  implantSerialNo: string;
+  histopathologySent: string;
+}
+
+export interface DischargeMaternityDetails {
+  obstetricHistory: string;
+  gestationWeeks: string;
+  deliveryMode: string;
+  deliveryIndication: string;
+  deliveryDateTime: string;
+  placentaStatus: string;
+  perinealTear: string;
+  babySex: string;
+  birthWeightKg: string;
+  apgar1Min: string;
+  apgar5Min: string;
+  resuscitationRequired: string;
+  breastfeedingInitiatedHours: string;
+  congenitalAnomalies: string;
+}
+
+export interface DischargeDaycareDetails {
+  unitType: string;
+  timeIn: string;
+  timeOut: string;
+  sessionSpecifics: string;
+  postProcedureRecovery: string;
+}
+
+export interface DischargeEmergencyIcuDetails {
+  arrivalMode: string;
+  triageCategory: string;
+  gcsScore: string;
+  stabilizationMeasures: string;
+  systemWiseCourse: string;
+}
+
+export interface DischargeSummary {
+  id: string;
+  templateId: DischargeTemplateId;
+  patientMrn: string;
+  visitId?: string;
+  prescriptionId?: string;
+  docControlNo: string;
+  ipdNo: string;
+  abhaNumber: string;
+  bloodGroup: string;
+  wardBedNo: string;
+  mlcStatus: 'Non-MLC' | 'MLC';
+  mlcNo: string;
+  payerTpa: string;
+  preAuthPolicyId: string;
+  admissionDateTime: string;
+  dischargeDateTime: string;
+  dischargeType: DischargeType;
+  treatingDoctorId: string;
+  treatingDoctorName: string;
+  treatingDoctorRegNo: string;
+  department: string;
+  allergiesStatus: 'NKDA' | 'Yes';
+  allergiesDetails: string;
+  provisionalDiagnosis: string;
+  finalDiagnosis: string;
+  icd10Code: string;
+  presentingComplaints: string;
+  pastHistory: string;
+  admissionExamFindings: string;
+  admissionVitals: DischargeVitals;
+  investigations: DischargeInvestigationRow[];
+  proceduresPerformed: string;
+  hospitalCourse: string;
+  surgicalDetails?: DischargeSurgicalDetails;
+  maternityDetails?: DischargeMaternityDetails;
+  daycareDetails?: DischargeDaycareDetails;
+  emergencyIcuDetails?: DischargeEmergencyIcuDetails;
+  clinicalStatus: 'Afebrile & Hemodynamically Stable' | 'Improved' | 'Unchanged' | 'Critical';
+  mobilityStatus: 'Independent' | 'Assisted' | 'Bedbound';
+  dischargeVitals: DischargeVitals;
+  medications: DischargeMedicationRow[];
+  stoppedHomeMeds: string;
+  dietLifestyleAdvice: string;
+  activityWoundCare: string;
+  redFlagSigns: string;
+  followUpDateTime: string;
+  followUpDepartmentHelpline: string;
+  documentsHandedOver: {
+    originalSummary: boolean;
+    labReports: boolean;
+    implantCard: boolean;
+    finalBill: boolean;
+  };
+  preparedByName: string;
+  preparedByRegNo: string;
+  verifiedByName: string;
+  verifiedByRegNo: string;
+  status: 'Draft' | 'Generated' | 'Approved';
+  createdAt: string;
+  createdByUsername?: string;
+  createdByName?: string;
+  createdByRole?: Role;
+  updatedByUsername?: string;
+  updatedByName?: string;
+  updatedByRole?: Role;
 }

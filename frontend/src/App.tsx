@@ -30,6 +30,7 @@ import {
 } from './pages/PatientPortalPages';
 import { AdminDashboardPage, StaffProfilePage, StaffSignupPage } from './pages/StaffPages';
 import { ActivityLogPage } from './pages/ActivityLogPage';
+import { DischargeSummaryPage } from './pages/DischargeSummaryPage';
 import { PageId } from './types/eopd';
 
 const PageRouter: React.FC = () => {
@@ -49,6 +50,8 @@ const PageRouter: React.FC = () => {
         return <SettingsPage />;
       case 'Activity_Log_Page':
         return <ActivityLogPage />;
+      case 'Discharge_Summary_Page':
+        return <DischargeSummaryPage />;
       case 'Admin_Dashboard_Page':
         return <AdminDashboardPage />;
       case 'Doctor_Signup_page':

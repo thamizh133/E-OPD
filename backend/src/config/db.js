@@ -23,7 +23,7 @@ export async function fetchAll(table, orderBy = 'updated_at ASC') {
 }
 
 export async function fetchBootstrap() {
-  const [clinics, staff, patients, visits, inventory, labCatalog, prescriptions, labReports, bills, alerts] =
+  const [clinics, staff, patients, visits, inventory, labCatalog, prescriptions, labReports, bills, alerts, dischargeSummaries] =
     await Promise.all([
       fetchAll('eopd_clinics'),
       fetchAll('eopd_staff'),
@@ -35,6 +35,7 @@ export async function fetchBootstrap() {
       fetchAll('eopd_lab_reports'),
       fetchAll('eopd_bills'),
       fetchAll('eopd_alerts', 'updated_at DESC'),
+      fetchAll('eopd_discharge_summaries', 'updated_at DESC'),
     ]);
 
   return {
@@ -48,6 +49,7 @@ export async function fetchBootstrap() {
     labReports,
     bills,
     alerts,
+    dischargeSummaries,
   };
 }
 

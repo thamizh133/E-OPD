@@ -3,6 +3,7 @@ import {
   AuditLogEntry,
   BillRecord,
   ClinicRegistration,
+  DischargeSummary,
   EPrescription,
   InventoryItem,
   LabReport,
@@ -24,6 +25,7 @@ export interface EopdBootstrapPayload {
   labReports: LabReport[];
   bills: BillRecord[];
   alerts: AlertDialogue[];
+  dischargeSummaries?: DischargeSummary[];
 }
 
 export interface JwtUserSession {
@@ -145,6 +147,15 @@ export const eopdDb = {
     dbFetch<{ alerts: AlertDialogue[] }>('/alerts', { method: 'POST', body: JSON.stringify(alert) }),
   ackAlert: (id: string) =>
     dbFetch<{ alerts: AlertDialogue[] }>(`/alerts/${encodeURIComponent(id)}/ack`, { method: 'POST' }),
+  upsertDischargeSummary: (summary: DischargeSummary) =>
+    dbFetch<{ dischargeSummaries: DischargeSummary[] }>('/discharge-summaries', {
+      method: 'POST',
+      body: JSON.stringify(summary),
+    }),
+  deleteDischargeSummary: (id: string) =>
+    dbFetch<{ dischargeSummaries: DischargeSummary[] }>(`/discharge-summaries/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
   getAuditLogs: (params?: { username?: string; role?: string; action?: string; limit?: number }) => {
     const qs = new URLSearchParams();
     if (params?.username) qs.set('username', params.username);

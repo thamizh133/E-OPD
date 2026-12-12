@@ -12,7 +12,8 @@ export type ResourceKey =
   | 'lab_tests_catalog'
   | 'lab_report'
   | 'inventory'
-  | 'billing';
+  | 'billing'
+  | 'discharge_summary';
 
 export const ROLE_META: Record<
   Role,
@@ -113,6 +114,7 @@ export const PAGE_ROUTES: Record<PageId, string> = {
   Patient_Reports_Page: '/patient/reports',
   Patient_Bills_Page: '/patient/bills',
   Activity_Log_Page: '/activity-logs',
+  Discharge_Summary_Page: '/discharge-summary',
 };
 
 export function resolvePageFromPath(pathname: string): PageId {
@@ -165,6 +167,7 @@ export const ROLE_ALLOWED_PAGES: Record<Role, PageId[]> = {
     'Lab_Report_Print_Page',
     'Inventory_Page',
     'Clinic_Profile_Page',
+    'Discharge_Summary_Page',
   ],
   NURSE: [
     'New_Patient_Signup_page',
@@ -176,6 +179,7 @@ export const ROLE_ALLOWED_PAGES: Record<Role, PageId[]> = {
     'E_Prescription_View',
     'Lab_Report_Print_Page',
     'Clinic_Profile_Page',
+    'Discharge_Summary_Page',
   ],
   LAB_TECH: [
     'Lab_Report_Entry_Page',
@@ -220,6 +224,7 @@ export const RBAC_MATRIX: Record<Role, Record<ResourceKey, CrudAccess>> = {
     lab_report: 'READ',
     inventory: 'CRUD',
     billing: 'READ',
+    discharge_summary: 'READ',
   },
   DOCTOR: {
     clinic: 'READ',
@@ -232,6 +237,7 @@ export const RBAC_MATRIX: Record<Role, Record<ResourceKey, CrudAccess>> = {
     lab_report: 'READ',
     inventory: 'READ',
     billing: 'NONE',
+    discharge_summary: 'CRUD',
   },
   NURSE: {
     clinic: 'READ',
@@ -244,6 +250,7 @@ export const RBAC_MATRIX: Record<Role, Record<ResourceKey, CrudAccess>> = {
     lab_report: 'READ',
     inventory: 'READ',
     billing: 'NONE',
+    discharge_summary: 'CRU',
   },
   LAB_TECH: {
     clinic: 'READ',
@@ -256,6 +263,7 @@ export const RBAC_MATRIX: Record<Role, Record<ResourceKey, CrudAccess>> = {
     lab_report: 'CRU',
     inventory: 'READ',
     billing: 'NONE',
+    discharge_summary: 'NONE',
   },
   PHARMACIST: {
     clinic: 'READ',
@@ -268,6 +276,7 @@ export const RBAC_MATRIX: Record<Role, Record<ResourceKey, CrudAccess>> = {
     lab_report: 'NONE',
     inventory: 'CRU',
     billing: 'CRU',
+    discharge_summary: 'NONE',
   },
   PATIENT: {
     clinic: 'READ',
@@ -280,6 +289,7 @@ export const RBAC_MATRIX: Record<Role, Record<ResourceKey, CrudAccess>> = {
     lab_report: 'READ',
     inventory: 'NONE',
     billing: 'READ',
+    discharge_summary: 'NONE',
   },
 };
 
