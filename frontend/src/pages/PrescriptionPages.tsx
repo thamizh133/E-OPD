@@ -54,11 +54,14 @@ export const EPrescriptionGenerationPage: React.FC = () => {
   const [activeVisitId, setActiveVisitId] = useState(() =>
     previousPage === 'Patient_Triage_page' && selectedVisitId ? selectedVisitId : ''
   );
-  const unattendedVisits = sortedVisits
+  const attendedVisits = sortedVisits
     .filter((v) => {
       if (v.id === activeVisitId) return true;
       const alreadyPrescribed = prescriptions.some((rx) => rx.visitId === v.id);
-      if (alreadyPrescribed || v.stage === 'Completed' || isVisitAttended(v, prescriptions)) {
+      if (alreadyPrescribed || v.stage === 'Completed' || !isVisitAttended(v, prescriptions)) {
+        return false;
+      }
+      if (currentRole === 'DOCTOR' && !canDoctorAttendVisit(loggedInUser, staff, v, visits).allowed) {
         return false;
       }
       return true;
@@ -201,14 +204,14 @@ export const EPrescriptionGenerationPage: React.FC = () => {
         <div className="card" style={{ background: 'var(--bg-muted)', marginBottom: 14, fontSize: 12.5 }}>
           <div className="form-grid">
             <div className="field">
-              <label>Select Patient / Active Visit<span className="req">*</span></label>
+              <label>Select Attended Patient / Active Visit<span className="req">*</span></label>
               <SearchableSelect
                 required
                 value={activeVisitId}
                 onChange={setActiveVisitId}
-                placeholder="-- Select Patient / Active Visit --"
-                searchPlaceholder="Search patient by Name, MRN, Visit ID, or Doctor..."
-                options={unattendedVisits.map((v) => {
+                placeholder="-- Select Attended Patient --"
+                searchPlaceholder="Search attended patient by Name, MRN, Visit ID, or Doctor..."
+                options={attendedVisits.map((v) => {
                   const p = patients.find((pt) => pt.mrn === v.patientMrn);
                   const d = staff.find((s) => s.id === v.assignedDoctorId);
                   return {

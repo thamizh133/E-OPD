@@ -258,7 +258,7 @@ export const RBAC_MATRIX: Record<Role, Record<ResourceKey, CrudAccess>> = {
     inventory: 'READ',
     billing: 'NONE',
     discharge_summary: 'CRU',
-    clinical_notes: 'CRU',
+    clinical_notes: 'CRUD',
   },
   LAB_TECH: {
     clinic: 'READ',

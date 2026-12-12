@@ -324,6 +324,9 @@ export interface AlertDialogue {
   title: string;
   message: string;
   roleColor: Role;
+  targetStaffId?: string;
+  targetUsername?: string;
+  targetName?: string;
   pageLink?: PageId;
   timestamp: string;
   acknowledged: boolean;
@@ -524,6 +527,9 @@ export interface ClinicalNoteEntry {
   plan?: string;
   noteText: string;
   nextReviewAt?: string;
+  taggedNurseId?: string;
+  taggedNurseName?: string;
+  taggedNurseUsername?: string;
   createdAt: string;
   createdByUsername?: string;
   createdByName?: string;

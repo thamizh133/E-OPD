@@ -39,7 +39,7 @@ export const RBAC_MATRIX = {
     inventory: 'READ',
     billing: 'NONE',
     discharge_summary: 'CRU',
-    clinical_notes: 'CRU',
+    clinical_notes: 'CRUD',
   },
   LAB_TECH: {
     clinic: 'READ',

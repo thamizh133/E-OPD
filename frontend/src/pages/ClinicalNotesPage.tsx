@@ -1,9 +1,11 @@
-import React, { useMemo, useState } from 'react';
-import { Activity, FileText, HeartPulse, Plus, Trash2 } from '../components/Icons';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Activity, FileText, HeartPulse, Plus, Search, Trash2 } from '../components/Icons';
+import { useConfirm } from '../components/ConfirmDialog';
 import { SearchableSelect } from '../components/SearchableSelect';
 import { VitalsDataPoint, VitalsTimeSeriesChart } from '../components/VitalsTimeSeriesChart';
 import { useEopd } from '../context/EopdContext';
 import { canCreate, canDelete, ROLE_META } from '../data/rbac';
+import { canActorEditRecord, canDoctorAttendVisit, isVisitAttended } from '../utils/clinical';
 import { ClinicalNoteEntry, ClinicalNoteType } from '../types/eopd';
 
 const NOTE_TYPE_LABELS: Record<ClinicalNoteType, string> = {
@@ -34,9 +36,13 @@ export const ClinicalNotesPage: React.FC = () => {
   const {
     patients,
     visits,
+    prescriptions,
+    staff,
+    loggedInUser,
     clinicalNotes,
     saveClinicalNote,
     deleteClinicalNote,
+    addAlert,
     selectedPatientMrn,
     setSelectedPatientMrn,
     currentRole,
@@ -44,6 +50,37 @@ export const ClinicalNotesPage: React.FC = () => {
 
   const canWrite = canCreate(currentRole, 'clinical_notes');
   const allowDelete = canDelete(currentRole, 'clinical_notes');
+  const confirm = useConfirm();
+  const nurses = useMemo(() => staff.filter((s) => s.role === 'NURSE'), [staff]);
+
+  const eligiblePatients = useMemo(
+    () =>
+      patients.filter((p) =>
+        visits.some((v) => {
+          if (v.patientMrn !== p.mrn) return false;
+          if (!isVisitAttended(v, prescriptions)) return false;
+          if (currentRole === 'DOCTOR') {
+            return canDoctorAttendVisit(loggedInUser, staff, v, visits).allowed;
+          }
+          return true;
+        })
+      ),
+    [patients, visits, prescriptions, currentRole, loggedInUser, staff]
+  );
+
+  useEffect(() => {
+    const isCurrentEligible = eligiblePatients.some((p) => p.mrn === selectedPatientMrn);
+    if (!isCurrentEligible) {
+      if (eligiblePatients.length > 0) {
+        const withVitals = eligiblePatients.find(
+          (p) => visits.some((v) => v.patientMrn === p.mrn) || clinicalNotes.some((n) => n.patientMrn === p.mrn)
+        );
+        setSelectedPatientMrn((withVitals || eligiblePatients[0]).mrn);
+      } else if (selectedPatientMrn) {
+        setSelectedPatientMrn('');
+      }
+    }
+  }, [selectedPatientMrn, eligiblePatients, visits, clinicalNotes, setSelectedPatientMrn]);
 
   const [noteType, setNoteType] = useState<ClinicalNoteType>(
     currentRole === 'DOCTOR' ? 'DOCTOR_PROGRESS' : 'NURSE_FOLLOWUP'
@@ -64,34 +101,59 @@ export const ClinicalNotesPage: React.FC = () => {
   const [plan, setPlan] = useState('');
   const [noteText, setNoteText] = useState('');
   const [nextReviewAt, setNextReviewAt] = useState('');
+  const [taggedNurseId, setTaggedNurseId] = useState('');
 
   const [roleFilter, setRoleFilter] = useState<'ALL' | 'DOCTOR' | 'NURSE'>('ALL');
-  const [sortOrder, setSortOrder] = useState<'DESC' | 'ASC'>('DESC');
+  const [typeFilter, setTypeFilter] = useState<'ALL' | ClinicalNoteType>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | NonNullable<ClinicalNoteEntry['followUpStatus']>>('ALL');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [noteSearch, setNoteSearch] = useState('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   const patientOptions = useMemo(
     () =>
-      patients.map((p) => ({
+      eligiblePatients.map((p) => ({
         value: p.mrn,
         label: `${p.name} (${p.mrn})`,
         sublabel: `${p.age}Y / ${p.sex} • ${p.phoneNumber}`,
         searchText: `${p.name} ${p.mrn} ${p.phoneNumber}`,
       })),
-    [patients]
+    [eligiblePatients]
   );
 
   const selectedPatient = patients.find((p) => p.mrn === selectedPatientMrn);
 
   const patientNotes = useMemo(() => {
+    const q = noteSearch.trim().toLowerCase();
     const list = clinicalNotes.filter((n) => n.patientMrn === selectedPatientMrn);
-    const filtered =
-      roleFilter === 'ALL' ? list : list.filter((n) => n.createdByRole === roleFilter);
+    const filtered = list.filter((n) => {
+      if (roleFilter !== 'ALL' && n.createdByRole !== roleFilter) return false;
+      if (typeFilter !== 'ALL' && n.noteType !== typeFilter) return false;
+      if (statusFilter !== 'ALL' && n.followUpStatus !== statusFilter) return false;
+      const dayStr = new Date(n.occurredAt || n.createdAt).toISOString().slice(0, 10);
+      if (dateFrom && dayStr < dateFrom) return false;
+      if (dateTo && dayStr > dateTo) return false;
+      if (q) {
+        const hay = `${n.noteText || ''} ${n.subjective || ''} ${n.objective || ''} ${n.assessment || ''} ${n.plan || ''} ${n.createdByName || ''} ${n.taggedNurseName || ''} ${NOTE_TYPE_LABELS[n.noteType]}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
     return [...filtered].sort((a, b) => {
       const ta = new Date(a.occurredAt || a.createdAt).getTime();
       const tb = new Date(b.occurredAt || b.createdAt).getTime();
-      return sortOrder === 'DESC' ? tb - ta : ta - tb;
+      return tb - ta;
     });
-  }, [clinicalNotes, selectedPatientMrn, roleFilter, sortOrder]);
+  }, [clinicalNotes, selectedPatientMrn, roleFilter, typeFilter, statusFilter, dateFrom, dateTo, noteSearch]);
+
+  const hasActiveFilters =
+    roleFilter !== 'ALL' ||
+    typeFilter !== 'ALL' ||
+    statusFilter !== 'ALL' ||
+    dateFrom !== '' ||
+    dateTo !== '' ||
+    noteSearch.trim() !== '';
 
   const timeSeriesPoints: VitalsDataPoint[] = useMemo(() => {
     if (!selectedPatientMrn) return [];
@@ -151,6 +213,7 @@ export const ClinicalNotesPage: React.FC = () => {
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
 
     const hasVitals = tempF || pulse || bp || rr || spo2 || painScore;
+    const taggedNurse = taggedNurseId ? nurses.find((n) => n.id === taggedNurseId) : undefined;
     const saved = saveClinicalNote({
       patientMrn: selectedPatientMrn,
       visitId: latestVisit?.id,
@@ -173,7 +236,26 @@ export const ClinicalNotesPage: React.FC = () => {
       plan: noteType === 'DOCTOR_PROGRESS' ? plan.trim() || undefined : undefined,
       noteText: noteText.trim(),
       nextReviewAt: nextReviewAt ? new Date(nextReviewAt).toISOString() : undefined,
+      taggedNurseId: taggedNurse?.id,
+      taggedNurseName: taggedNurse?.name,
+      taggedNurseUsername: taggedNurse?.loginUsername,
     });
+
+    if (taggedNurse) {
+      const followUpLabel = nextReviewAt ? new Date(nextReviewAt).toLocaleString('en-IN') : 'Immediate / Ongoing';
+      addAlert({
+        type: 'Alert',
+        title: `Follow-Up Tagged — ${selectedPatient?.name || selectedPatientMrn}`,
+        message: `${loggedInUser?.name || 'Doctor'} tagged ${taggedNurse.name} for follow-up (${followUpLabel}). ${
+          noteText.trim() || plan.trim() || ''
+        }`.trim(),
+        roleColor: 'NURSE',
+        targetStaffId: taggedNurse.id,
+        targetUsername: taggedNurse.loginUsername,
+        targetName: taggedNurse.name,
+        pageLink: 'Clinical_Notes_Page',
+      });
+    }
 
     setTempF('');
     setPulse('');
@@ -187,8 +269,13 @@ export const ClinicalNotesPage: React.FC = () => {
     setPlan('');
     setNoteText('');
     setNextReviewAt('');
+    setTaggedNurseId('');
     setOccurredAt(nowLocalInput());
-    setStatusMsg(`Saved ${NOTE_TYPE_LABELS[saved.noteType]} (${saved.id}).`);
+    setStatusMsg(
+      taggedNurse
+        ? `Saved ${NOTE_TYPE_LABELS[saved.noteType]} (${saved.id}) and alerted ${taggedNurse.name}.`
+        : `Saved ${NOTE_TYPE_LABELS[saved.noteType]} (${saved.id}).`
+    );
   };
 
   return (
@@ -205,7 +292,7 @@ export const ClinicalNotesPage: React.FC = () => {
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 12, alignItems: 'end' }}>
-          <div className="form-field" style={{ marginBottom: 0 }}>
+          <div className="field" style={{ marginBottom: 0 }}>
             <label>Select Patient</label>
             <SearchableSelect
               value={selectedPatientMrn}
@@ -246,14 +333,9 @@ export const ClinicalNotesPage: React.FC = () => {
       {/* Note Composer (Doctor & Nurse) */}
       {canWrite && (
         <div className="card" style={{ marginTop: 16 }}>
-          <div className="card-header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <FileText size={18} />
-              <div>
-                <h3 className="card-title">Add Time-Stamped Entry</h3>
-                <p className="card-subtitle">Log a nurse follow-up, vitals check, wound care, or doctor SOAP progress note</p>
-              </div>
-            </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+            <FileText size={18} />
+            <h3 className="card-title" style={{ margin: 0 }}>Add Time-Stamped Entry</h3>
           </div>
 
           {statusMsg && (
@@ -262,9 +344,9 @@ export const ClinicalNotesPage: React.FC = () => {
             </div>
           )}
 
-          <form onSubmit={handleSave}>
-            <div className="form-grid" style={{ marginBottom: 12 }}>
-              <div className="form-field">
+          <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 10, alignItems: 'end' }}>
+              <div className="field">
                 <label>Entry Type</label>
                 <select value={noteType} onChange={(e) => setNoteType(e.target.value as ClinicalNoteType)}>
                   <option value="DOCTOR_PROGRESS">Doctor Progress Note (SOAP)</option>
@@ -275,11 +357,11 @@ export const ClinicalNotesPage: React.FC = () => {
                   <option value="HANDOVER">Shift Handover</option>
                 </select>
               </div>
-              <div className="form-field">
+              <div className="field">
                 <label>Occurred Date &amp; Time</label>
                 <input type="datetime-local" value={occurredAt} onChange={(e) => setOccurredAt(e.target.value)} required />
               </div>
-              <div className="form-field">
+              <div className="field">
                 <label>Patient Status</label>
                 <select
                   value={followUpStatus}
@@ -291,48 +373,59 @@ export const ClinicalNotesPage: React.FC = () => {
                   <option value="Critical">Critical</option>
                 </select>
               </div>
-              <div className="form-field">
-                <label>Next Follow-Up / Review (Optional)</label>
+              <div className="field">
+                <label>Next Follow-Up (Optional)</label>
                 <input type="datetime-local" value={nextReviewAt} onChange={(e) => setNextReviewAt(e.target.value)} />
+              </div>
+              <div className="field">
+                <label>Tag Nurse for Follow-Up</label>
+                <select value={taggedNurseId} onChange={(e) => setTaggedNurseId(e.target.value)}>
+                  <option value="">-- Select Nurse (Optional) --</option>
+                  {nurses.map((n) => (
+                    <option key={n.id} value={n.id}>
+                      {n.name}{n.loginUsername ? ` (@${n.loginUsername})` : ''}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 
             {/* Vitals Row */}
-            <div style={{ background: '#f8fafc', padding: 10, borderRadius: 8, marginBottom: 12 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6 }}>Vitals at Time of Entry (optional — updates trend chart)</div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 8 }}>
-                <input placeholder="Temp (°F)" type="number" step="0.1" value={tempF} onChange={(e) => setTempF(e.target.value)} />
-                <input placeholder="Pulse (/min)" type="number" value={pulse} onChange={(e) => setPulse(e.target.value)} />
-                <input placeholder="BP (120/80)" value={bp} onChange={(e) => setBp(e.target.value)} />
-                <input placeholder="RR (/min)" type="number" value={rr} onChange={(e) => setRr(e.target.value)} />
-                <input placeholder="SpO2 (%)" type="number" value={spo2} onChange={(e) => setSpo2(e.target.value)} />
-                <input placeholder="Pain (0-10)" type="number" min="0" max="10" value={painScore} onChange={(e) => setPainScore(e.target.value)} />
+            <div style={{ background: '#f8fafc', padding: 12, borderRadius: 8, border: '1px solid var(--border-subtle)' }}>
+              <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 8 }}>Vitals at Time of Entry (optional — updates trend chart)</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 8 }}>
+                <div className="field"><input placeholder="Temp (°F)" type="number" step="0.1" value={tempF} onChange={(e) => setTempF(e.target.value)} /></div>
+                <div className="field"><input placeholder="Pulse (/min)" type="number" value={pulse} onChange={(e) => setPulse(e.target.value)} /></div>
+                <div className="field"><input placeholder="BP (120/80)" value={bp} onChange={(e) => setBp(e.target.value)} /></div>
+                <div className="field"><input placeholder="RR (/min)" type="number" value={rr} onChange={(e) => setRr(e.target.value)} /></div>
+                <div className="field"><input placeholder="SpO2 (%)" type="number" value={spo2} onChange={(e) => setSpo2(e.target.value)} /></div>
+                <div className="field"><input placeholder="Pain (0-10)" type="number" min="0" max="10" value={painScore} onChange={(e) => setPainScore(e.target.value)} /></div>
               </div>
             </div>
 
             {/* Doctor SOAP Fields */}
             {noteType === 'DOCTOR_PROGRESS' && (
-              <div className="form-grid" style={{ marginBottom: 12 }}>
-                <div className="form-field">
+              <div className="form-grid" style={{ alignItems: 'end' }}>
+                <div className="field">
                   <label>Subjective (Patient Symptoms)</label>
                   <textarea rows={2} value={subjective} onChange={(e) => setSubjective(e.target.value)} placeholder="Patient reports..." />
                 </div>
-                <div className="form-field">
+                <div className="field">
                   <label>Objective (Exam / Findings)</label>
                   <textarea rows={2} value={objective} onChange={(e) => setObjective(e.target.value)} placeholder="On examination..." />
                 </div>
-                <div className="form-field">
+                <div className="field">
                   <label>Assessment (Clinical Impression)</label>
                   <textarea rows={2} value={assessment} onChange={(e) => setAssessment(e.target.value)} placeholder="Improving / differential..." />
                 </div>
-                <div className="form-field">
+                <div className="field">
                   <label>Plan (Orders / Next Steps)</label>
                   <textarea rows={2} value={plan} onChange={(e) => setPlan(e.target.value)} placeholder="Continue meds / repeat labs..." />
                 </div>
               </div>
             )}
 
-            <div className="form-field">
+            <div className="field">
               <label>{noteType === 'DOCTOR_PROGRESS' ? 'Additional Progress Note' : 'Follow-Up / Nursing Note'}</label>
               <textarea
                 rows={3}
@@ -342,16 +435,18 @@ export const ClinicalNotesPage: React.FC = () => {
               />
             </div>
 
-            <button type="submit" className="btn btn-primary">
-              <Plus size={15} /> Save Time-Series Entry
-            </button>
+            <div>
+              <button type="submit" className="btn btn-primary">
+                <Plus size={15} /> Save Time-Series Entry
+              </button>
+            </div>
           </form>
         </div>
       )}
 
       {/* Chronological Timeline Feed */}
       <div className="card" style={{ marginTop: 16 }}>
-        <div className="card-header">
+        <div className="card-header" style={{ flexWrap: 'wrap', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Activity size={18} />
             <div>
@@ -359,16 +454,141 @@ export const ClinicalNotesPage: React.FC = () => {
               <p className="card-subtitle">Unified Doctor &amp; Nurse time-series log</p>
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as 'ALL' | 'DOCTOR' | 'NURSE')}>
-              <option value="ALL">All Roles</option>
-              <option value="DOCTOR">Doctor Notes Only</option>
-              <option value="NURSE">Nurse Follow-Up Only</option>
-            </select>
-            <button type="button" className="btn btn-sm" onClick={() => setSortOrder((s) => (s === 'DESC' ? 'ASC' : 'DESC'))}>
-              {sortOrder === 'DESC' ? 'Newest First' : 'Oldest First'}
-            </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div className="filter-pills" style={{ marginBottom: 0 }}>
+              {(
+                [
+                  { id: 'ALL', label: 'All Roles' },
+                  { id: 'DOCTOR', label: 'Doctor' },
+                  { id: 'NURSE', label: 'Nurse' },
+                ] as const
+              ).map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  className={`pill-btn ${roleFilter === r.id ? 'active' : ''}`}
+                  onClick={() => setRoleFilter(r.id)}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
           </div>
+        </div>
+
+        {/* Search + Type + Status Filter Bar */}
+        <div
+          style={{
+            display: 'flex',
+            gap: 8,
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            marginBottom: 14,
+            padding: '10px 12px',
+            background: '#f8fafc',
+            borderRadius: 8,
+            border: '1px solid var(--border-subtle)',
+          }}
+        >
+          <div style={{ position: 'relative', flex: '1 1 220px', minWidth: 200 }}>
+            <Search size={13} style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: '#64748b' }} />
+            <input
+              value={noteSearch}
+              onChange={(e) => setNoteSearch(e.target.value)}
+              placeholder="Search notes, SOAP, doctor, or tagged nurse..."
+              style={{
+                width: '100%',
+                padding: '6px 10px 6px 28px',
+                borderRadius: 6,
+                border: '1px solid var(--border-strong)',
+                fontSize: 12.5,
+                background: '#ffffff',
+              }}
+            />
+          </div>
+          <select
+            aria-label="Filter by Entry Type"
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value as 'ALL' | ClinicalNoteType)}
+            style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid var(--border-strong)', fontSize: 12.5, background: '#ffffff' }}
+          >
+            <option value="ALL">All Entry Types</option>
+            {Object.entries(NOTE_TYPE_LABELS).map(([k, lbl]) => (
+              <option key={k} value={k}>
+                {lbl}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter by Patient Status"
+            value={statusFilter}
+            onChange={(e) =>
+              setStatusFilter(e.target.value as 'ALL' | NonNullable<ClinicalNoteEntry['followUpStatus']>)
+            }
+            style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid var(--border-strong)', fontSize: 12.5, background: '#ffffff' }}
+          >
+            <option value="ALL">All Statuses</option>
+            <option value="Stable">Stable</option>
+            <option value="Improving">Improving</option>
+            <option value="Needs Attention">Needs Attention</option>
+            <option value="Critical">Critical</option>
+          </select>
+          <label
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
+              fontSize: 12,
+              fontWeight: 600,
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <span>From</span>
+            <input
+              type="date"
+              aria-label="Filter from date"
+              title="From date"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              style={{ padding: '5px 8px', borderRadius: 6, border: '1px solid var(--border-strong)', fontSize: 12.5, background: '#ffffff' }}
+            />
+          </label>
+          <label
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
+              fontSize: 12,
+              fontWeight: 600,
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <span>To</span>
+            <input
+              type="date"
+              aria-label="Filter to date"
+              title="To date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              style={{ padding: '5px 8px', borderRadius: 6, border: '1px solid var(--border-strong)', fontSize: 12.5, background: '#ffffff' }}
+            />
+          </label>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                setRoleFilter('ALL');
+                setTypeFilter('ALL');
+                setStatusFilter('ALL');
+                setDateFrom('');
+                setDateTo('');
+                setNoteSearch('');
+              }}
+            >
+              Clear Filters
+            </button>
+          )}
         </div>
 
         {patientNotes.length === 0 ? (
@@ -409,13 +629,31 @@ export const ClinicalNotesPage: React.FC = () => {
                       <span style={{ fontSize: 12, fontWeight: 700, color: '#0f172a' }}>
                         {n.createdByName || 'Staff'} ({n.createdByRole || 'STAFF'})
                       </span>
+                      {n.taggedNurseName && (
+                        <span className="badge flow-badge-NURSE">
+                          Tagged Nurse: {n.taggedNurseName}
+                        </span>
+                      )}
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <span style={{ fontSize: 12, color: '#64748b' }}>
                         {new Date(n.occurredAt || n.createdAt).toLocaleString('en-IN')}
                       </span>
-                      {allowDelete && (
-                        <button type="button" className="btn btn-sm btn-danger" onClick={() => deleteClinicalNote(n.id)}>
+                      {allowDelete && canActorEditRecord(loggedInUser, n) && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-danger"
+                          onClick={async () => {
+                            const ok = await confirm({
+                              title: 'Delete Clinical Note',
+                              message: `Delete this ${NOTE_TYPE_LABELS[n.noteType]} entry?`,
+                              confirmLabel: 'Delete Note',
+                              variant: 'danger',
+                            });
+                            if (!ok) return;
+                            deleteClinicalNote(n.id);
+                          }}
+                        >
                           <Trash2 size={12} />
                         </button>
                       )}

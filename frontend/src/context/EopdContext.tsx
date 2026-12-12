@@ -193,6 +193,11 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let active = true;
     void (async () => {
       try {
+        const hasTabSession =
+          typeof window !== 'undefined' && window.sessionStorage.getItem('eopd_tab_authed') === '1';
+        if (!hasTabSession) {
+          throw new Error('No active authenticated tab session');
+        }
         const me = await eopdDb.auth.me();
         if (!active) return;
         setLoggedInUser(me.user);
@@ -207,6 +212,21 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!active) return;
         setLoggedInUser(null);
         setJwtMeta(null);
+        const isPatientPath =
+          typeof window !== 'undefined' && window.location.pathname.startsWith('/patient/');
+        const loginPage: PageId = isPatientPath ? 'Patient_Login_Page' : 'Signup_Login';
+        const loginRoute = PAGE_ROUTES[loginPage];
+        if (
+          typeof window !== 'undefined' &&
+          window.location.pathname !== loginRoute &&
+          window.location.pathname !== '/'
+        ) {
+          window.history.replaceState(null, '', loginRoute);
+        }
+        setState((prev) => ({
+          ...prev,
+          currentPage: loginPage,
+        }));
       } finally {
         if (active) setAuthChecking(false);
       }
@@ -248,6 +268,9 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const loginWithJwt = async (username: string, password: string) => {
     const res = await eopdDb.auth.login(username, password);
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.setItem('eopd_tab_authed', '1');
+    }
     setLoggedInUser(res.user);
     setJwtMeta(res.jwt);
     const nextPage = ROLE_META[res.user.role].defaultPage;
@@ -265,6 +288,9 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const loginPatientWithJwt = async (userId: string, password: string) => {
     const res = await eopdDb.patientAuth.login(userId, password);
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.setItem('eopd_tab_authed', '1');
+    }
     setLoggedInUser(res.user);
     setJwtMeta(res.jwt);
     const nextPage: PageId = 'Patient_Portal_Page';
@@ -296,6 +322,9 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logoutUser = () => {
     const wasPatient = loggedInUser?.role === 'PATIENT';
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.removeItem('eopd_tab_authed');
+    }
     void eopdDb.auth.logout().catch(() => {});
     setLoggedInUser(null);
     setJwtMeta(null);

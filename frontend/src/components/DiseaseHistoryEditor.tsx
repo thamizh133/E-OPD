@@ -103,20 +103,7 @@ export const DiseaseHistoryEditor: React.FC<DiseaseHistoryEditorProps> = ({
       )}
 
       {/* Medication Cards ONLY for Selected Conditions */}
-      {activeItems.length === 0 ? (
-        <div
-          style={{
-            background: 'var(--bg-muted)',
-            border: '1px solid var(--border-subtle)',
-            borderRadius: 8,
-            padding: '10px 12px',
-            fontSize: 12.5,
-            color: 'var(--text-muted)',
-          }}
-        >
-          No conditions selected. Click any condition chip above or add a custom condition to enter medications.
-        </div>
-      ) : (
+      {activeItems.length > 0 && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
           {activeItems.map((row) => {
             const isCustom = !DEFAULT_NAMES.has(row.disease.toLowerCase());

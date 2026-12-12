@@ -11,7 +11,7 @@ export const DEFAULT_DISEASE_HISTORY_TEMPLATE: DiseaseHistoryEntry[] = [
   { disease: 'Cardiac disease', medications: '', active: false },
   { disease: 'Neurological Disorder', medications: '', active: false },
   { disease: 'Psychiatry disorder', medications: '', active: false },
-  { disease: 'Any other', medications: '', active: false },
+  // { disease: 'Any other', medications: '', active: false },
 ];
 
 export const INITIAL_CLINIC: ClinicRegistration = {

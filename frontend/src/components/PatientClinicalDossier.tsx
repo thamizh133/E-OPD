@@ -474,20 +474,6 @@ export const PatientClinicalDossier: React.FC<PatientClinicalDossierProps> = ({
               ))
             )}
           </div>
-
-          <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-            All Screened Conditions ({patient.diseaseHistory.length})
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: 6 }}>
-            {patient.diseaseHistory.map((d) => (
-              <div key={d.disease} style={subCardStyle}>
-                <div style={{ fontWeight: 600 }}>{d.disease}</div>
-                <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                  Status: {d.active ? 'Active' : 'No'}
-                </div>
-              </div>
-            ))}
-          </div>
         </div>
       </div>
 

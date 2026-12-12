@@ -25,7 +25,7 @@ const METRICS: { key: MetricKey; label: string; unit: string; color: string; min
 ];
 
 export const VitalsTimeSeriesChart: React.FC<Props> = ({ points }) => {
-  const [activeMetrics, setActiveMetrics] = useState<MetricKey[]>(['pulse', 'spo2', 'bpSys']);
+  const [activeMetrics, setActiveMetrics] = useState<MetricKey[]>(['pulse', 'spo2', 'tempF', 'bpSys']);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   if (points.length === 0) {

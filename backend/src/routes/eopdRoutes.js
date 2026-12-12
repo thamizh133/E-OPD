@@ -584,6 +584,14 @@ router.post('/clinical-notes', requireAuth, requirePerm('clinical_notes', 'creat
 
 router.delete('/clinical-notes/:id', requireAuth, requirePerm('clinical_notes', 'delete'), async (req, res) => {
   try {
+    const [existingRows] = await pool.query('SELECT data FROM eopd_clinical_notes WHERE id = ? LIMIT 1', [req.params.id]);
+    const existing = existingRows.length > 0 ? parseJsonCol(existingRows[0].data) : null;
+    if (existing && !actorCanEditRecord(req.auth?.user, existing)) {
+      const ownerLabel = existing.createdByName || existing.createdByUsername || 'creator';
+      return res.status(403).json({
+        error: `Creator-only delete: Only ${ownerLabel} can delete this clinical note.`,
+      });
+    }
     await pool.query('DELETE FROM eopd_clinical_notes WHERE id = ?', [req.params.id]);
     return res.json({ clinicalNotes: await fetchAll('eopd_clinical_notes', 'updated_at DESC') });
   } catch (err) {

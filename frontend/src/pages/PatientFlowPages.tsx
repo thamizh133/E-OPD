@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Activity, AlertTriangle, ArrowRight, HeartPulse, Plus, Search, Stethoscope, UserPlus } from '../components/Icons';
+import { Activity, AlertTriangle, ArrowRight, Eye, HeartPulse, Plus, Search, Stethoscope, UserPlus } from '../components/Icons';
 import { CenterModal } from '../components/CenterModal';
 import { useConfirm } from '../components/ConfirmDialog';
 import { DiseaseHistoryEditor } from '../components/DiseaseHistoryEditor';
@@ -672,6 +672,7 @@ export const PatientTriagePage: React.FC = () => {
 
   const canTriage = canEdit(currentRole, 'patient_triage');
   const confirm = useConfirm();
+  const [detailModalVisit, setDetailModalVisit] = useState<VisitEntry | null>(null);
   const doctors = staff.filter((s) => s.role === 'DOCTOR');
   const priorityRank: Record<VisitEntry['triagePriority'], number> = {
     Urgent: 0,
@@ -680,7 +681,15 @@ export const PatientTriagePage: React.FC = () => {
   };
 
   const activeQueue = [...visits]
-    .filter((v) => v.stage !== 'Completed' && !prescriptions.some((rx) => rx.visitId === v.id))
+    .filter((v) => {
+      if (v.stage === 'Completed' || prescriptions.some((rx) => rx.visitId === v.id)) return false;
+      if (currentRole === 'DOCTOR') {
+        const attended = isVisitAttended(v, prescriptions);
+        const isMine = canDoctorAttendVisit(loggedInUser, staff, v, visits).allowed;
+        if (attended && !isMine) return false;
+      }
+      return true;
+    })
     .sort((a, b) => {
       if (currentRole === 'DOCTOR') {
         const aMine = canDoctorAttendVisit(loggedInUser, staff, a, visits).allowed ? 0 : 1;
@@ -732,6 +741,9 @@ export const PatientTriagePage: React.FC = () => {
                     <strong style={{ fontSize: 15 }}>{pt?.name || v.patientMrn}</strong>
                     <span style={{ fontSize: 12, fontFamily: 'monospace', color: 'var(--text-muted)' }}>{v.patientMrn}</span>
                     <span className="badge">{formatShortClinicalDate(v.createdAt)}</span>
+                    {currentRole === 'DOCTOR' && attendance.allowed && (
+                      <span className="badge flow-badge-DOCTOR">My Case</span>
+                    )}
                     <span
                       className={`badge ${
                         v.triagePriority === 'Urgent'
@@ -856,6 +868,13 @@ export const PatientTriagePage: React.FC = () => {
                       )}
                     </>
                   )}
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setDetailModalVisit(v)}
+                  >
+                    <Eye size={13} /> View Details
+                  </button>
                   {canDoctorConsult && (
                     attendance.allowed ? (
                       <button
@@ -874,7 +893,7 @@ export const PatientTriagePage: React.FC = () => {
                       </button>
                     ) : (
                       <span className="badge flow-badge-ALERT" title={attendance.reason}>
-                        Assigned to {doc?.name || v.assignedDoctorId} · Locked
+                        Assigned to {doc?.name || v.assignedDoctorId}
                       </span>
                     )
                   )}
@@ -884,6 +903,111 @@ export const PatientTriagePage: React.FC = () => {
           );
         })}
       </div>
+
+      {(() => {
+        const modalPt = detailModalVisit ? patients.find((p) => p.mrn === detailModalVisit.patientMrn) : undefined;
+        const modalDoc = detailModalVisit ? staff.find((s) => s.id === detailModalVisit.assignedDoctorId) : undefined;
+        const modalAttendance = detailModalVisit
+          ? canDoctorAttendVisit(loggedInUser, staff, detailModalVisit, visits)
+          : { allowed: false, reason: '' };
+        const activeConditions = (modalPt?.diseaseHistory || []).filter((d) => d.active);
+        return (
+          <CenterModal
+            open={Boolean(detailModalVisit)}
+            maxWidth={720}
+            title={modalPt ? `${modalPt.name} (${modalPt.mrn})` : detailModalVisit?.patientMrn || 'Patient Details'}
+            badge={
+              detailModalVisit ? (
+                <span
+                  className={`badge ${
+                    detailModalVisit.triagePriority === 'Urgent'
+                      ? 'flow-badge-ALERT'
+                      : detailModalVisit.triagePriority === 'Priority'
+                        ? 'flow-badge-PENDING'
+                        : 'flow-badge-DOCTOR'
+                  }`}
+                >
+                  {detailModalVisit.triagePriority}
+                </span>
+              ) : undefined
+            }
+            onClose={() => setDetailModalVisit(null)}
+          >
+            {detailModalVisit && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                {currentRole === 'DOCTOR' && !modalAttendance.allowed && (
+                  <div className="alert-banner alert-info" style={{ margin: 0 }}>
+                    <span>
+                      Assigned to <strong>{modalDoc?.name || detailModalVisit.assignedDoctorId}</strong>. Read-only view — only the tagged doctor can attend or prescribe for this patient.
+                    </span>
+                  </div>
+                )}
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
+                  <div style={{ padding: 10, borderRadius: 8, background: '#f8fafc', border: '1px solid var(--border-subtle)' }}>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>Age / Sex</div>
+                    <div style={{ fontSize: 13.5, fontWeight: 600 }}>
+                      {modalPt ? `${modalPt.age}Y / ${modalPt.sex}` : '—'}
+                    </div>
+                  </div>
+                  <div style={{ padding: 10, borderRadius: 8, background: '#f8fafc', border: '1px solid var(--border-subtle)' }}>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>Phone</div>
+                    <div style={{ fontSize: 13.5, fontWeight: 600 }}>{modalPt?.phoneNumber || '—'}</div>
+                  </div>
+                  <div style={{ padding: 10, borderRadius: 8, background: '#f8fafc', border: '1px solid var(--border-subtle)' }}>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>Assigned Doctor</div>
+                    <div style={{ fontSize: 13.5, fontWeight: 600 }}>{modalDoc?.name || detailModalVisit.assignedDoctorId}</div>
+                  </div>
+                  <div style={{ padding: 10, borderRadius: 8, background: '#f8fafc', border: '1px solid var(--border-subtle)' }}>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>Visit Registered</div>
+                    <div style={{ fontSize: 13, fontWeight: 600 }}>{formatClinicalDateTime(detailModalVisit.createdAt)}</div>
+                  </div>
+                </div>
+
+                <div style={{ padding: 12, borderRadius: 8, border: '1px solid var(--border-subtle)', background: '#ffffff' }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                    Vitals &amp; Chief Complaint
+                  </div>
+                  <div style={{ fontSize: 13, marginBottom: 6 }}>
+                    <strong>Chief Complaint:</strong> {detailModalVisit.complaints || '—'}
+                  </div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                    Temp: <strong>{detailModalVisit.tempF || '—'}°F</strong> · SpO2:{' '}
+                    <strong>{detailModalVisit.spo2 || '—'}%</strong> · PR:{' '}
+                    <strong>{detailModalVisit.pr || '—'} bpm</strong> · BP:{' '}
+                    <strong>{detailModalVisit.bp || '—'}</strong> · Criteria:{' '}
+                    <strong>{detailModalVisit.triageCriteria || '—'}</strong>
+                  </div>
+                </div>
+
+                <div style={{ padding: 12, borderRadius: 8, border: '1px solid var(--border-subtle)', background: '#ffffff' }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                    Active Conditions ({activeConditions.length})
+                  </div>
+                  {activeConditions.length === 0 ? (
+                    <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>No active chronic conditions recorded.</div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {activeConditions.map((d, i) => (
+                        <div key={`${d.disease}-${i}`} style={{ fontSize: 12.5 }}>
+                          <strong>{d.disease}</strong>
+                          {d.medications ? ` — ${d.medications}` : ''}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <button type="button" className="btn btn-sm" onClick={() => setDetailModalVisit(null)}>
+                    Close
+                  </button>
+                </div>
+              </div>
+            )}
+          </CenterModal>
+        );
+      })()}
     </div>
   );
 };

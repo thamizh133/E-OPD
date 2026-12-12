@@ -1,9 +1,12 @@
 import React, { useMemo, useState } from 'react';
+import { CenterModal } from '../components/CenterModal';
+import { useConfirm } from '../components/ConfirmDialog';
 import { DischargeSummaryPrintView } from '../components/DischargeSummaryPrintView';
-import { Eye, FileText, Plus, Printer, Trash2, X } from '../components/Icons';
+import { Eye, FileText, Plus, Printer, Search, Trash2, X } from '../components/Icons';
 import { SearchableSelect } from '../components/SearchableSelect';
 import { useEopd } from '../context/EopdContext';
 import { canDelete } from '../data/rbac';
+import { canDoctorAttendVisit, isVisitAttended } from '../utils/clinical';
 import {
   DischargeInvestigationRow,
   DischargeMedicationRow,
@@ -192,18 +195,64 @@ export const DischargeSummaryPage: React.FC = () => {
     )
   );
   const [generatedPreview, setGeneratedPreview] = useState<DischargeSummary | null>(null);
-  const [showEditor, setShowEditor] = useState(true);
+  const [showEditor, setShowEditor] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [summarySearch, setSummarySearch] = useState('');
+  const [templateFilter, setTemplateFilter] = useState<'ALL' | DischargeTemplateId>('ALL');
+  const [dischargeTypeFilter, setDischargeTypeFilter] = useState<'ALL' | DischargeType>('ALL');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const confirm = useConfirm();
+
+  const filteredSummaries = useMemo(() => {
+    const q = summarySearch.trim().toLowerCase();
+    return dischargeSummaries
+      .filter((ds) => {
+        if (templateFilter !== 'ALL' && ds.templateId !== templateFilter) return false;
+        if (dischargeTypeFilter !== 'ALL' && ds.dischargeType !== dischargeTypeFilter) return false;
+        const dayStr = new Date(ds.createdAt).toISOString().slice(0, 10);
+        if (dateFrom && dayStr < dateFrom) return false;
+        if (dateTo && dayStr > dateTo) return false;
+        if (!q) return true;
+        const pt = patients.find((p) => p.mrn === ds.patientMrn);
+        return `${ds.id} ${ds.patientMrn} ${pt?.name || ''} ${ds.finalDiagnosis || ''} ${ds.dischargeType}`
+          .toLowerCase()
+          .includes(q);
+      })
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }, [dischargeSummaries, patients, summarySearch, templateFilter, dischargeTypeFilter, dateFrom, dateTo]);
+
+  const hasActiveSummaryFilters =
+    templateFilter !== 'ALL' ||
+    dischargeTypeFilter !== 'ALL' ||
+    dateFrom !== '' ||
+    dateTo !== '' ||
+    summarySearch.trim() !== '';
+
+  const attendedPatients = useMemo(
+    () =>
+      patients.filter((p) =>
+        visits.some((v) => {
+          if (v.patientMrn !== p.mrn) return false;
+          if (!isVisitAttended(v, prescriptions)) return false;
+          if (currentRole === 'DOCTOR') {
+            return canDoctorAttendVisit(loggedInUser, staff, v, visits).allowed;
+          }
+          return true;
+        })
+      ),
+    [patients, visits, prescriptions, currentRole, loggedInUser, staff]
+  );
 
   const patientOptions = useMemo(
     () =>
-      patients.map((p) => ({
+      attendedPatients.map((p) => ({
         value: p.mrn,
         label: `${p.name} (${p.mrn})`,
         sublabel: `${p.age}Y / ${p.sex} • ${p.phoneNumber}`,
         searchText: `${p.name} ${p.mrn} ${p.phoneNumber}`,
       })),
-    [patients]
+    [attendedPatients]
   );
 
   const selectedPatient = patients.find((p) => p.mrn === form.patientMrn);
@@ -216,6 +265,7 @@ export const DischargeSummaryPage: React.FC = () => {
   };
 
   const handleSelectPatient = (mrn: string) => {
+    setShowEditor(false);
     const pt = patients.find((p) => p.mrn === mrn);
     if (!pt) {
       setForm((prev) => ({ ...prev, patientMrn: mrn }));
@@ -304,10 +354,27 @@ export const DischargeSummaryPage: React.FC = () => {
     setStatusMsg(`Auto-filled clinical details for ${pt.name} (${pt.mrn}).`);
   };
 
+  const handleProceed = () => {
+    if (!form.patientMrn) {
+      setStatusMsg('Please select an attended patient first.');
+      return;
+    }
+    if (!form.id && !attendedPatients.some((p) => p.mrn === form.patientMrn)) {
+      setStatusMsg('Only patients marked Attended by the assigned doctor can have a discharge summary generated.');
+      return;
+    }
+    setShowEditor(true);
+    setStatusMsg(null);
+  };
+
   const handleGenerate = (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.patientMrn) {
-      setStatusMsg('Please select a patient first.');
+      setStatusMsg('Please select an attended patient first.');
+      return;
+    }
+    if (!form.id && !attendedPatients.some((p) => p.mrn === form.patientMrn)) {
+      setStatusMsg('Only patients marked Attended by the assigned doctor can have a discharge summary generated.');
       return;
     }
     const saved = saveDischargeSummary({ ...form, status: 'Generated' });
@@ -341,7 +408,7 @@ export const DischargeSummaryPage: React.FC = () => {
           <div>
             <h2 className="card-title">Discharge Summary Generator</h2>
             <p className="card-subtitle">
-              Step 1: Select Template &rarr; Step 2: Select Patient &rarr; Step 3: Click Generate &amp; Print/PDF
+              Step 1: Select Template &rarr; Step 2: Select Patient &amp; Click Proceed &rarr; Step 3: Fill Form &amp; Generate Summary
             </p>
           </div>
         </div>
@@ -365,11 +432,14 @@ export const DischargeSummaryPage: React.FC = () => {
                   onClick={() => handleSelectTemplate(tpl.id)}
                   style={{
                     textAlign: 'left',
-                    padding: '10px 12px',
+                    padding: '12px 14px',
                     borderRadius: 8,
                     border: active ? '2px solid #0284c7' : '1px solid var(--border-strong)',
                     background: active ? '#f0f9ff' : '#ffffff',
                     cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
@@ -386,9 +456,9 @@ export const DischargeSummaryPage: React.FC = () => {
 
         {/* Step 2: Select Patient */}
         <form onSubmit={handleGenerate}>
-          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 12, alignItems: 'end', marginBottom: 14 }}>
-            <div className="form-field" style={{ marginBottom: 0 }}>
-              <label>2. Select Patient (auto-fills demographics, vitals, E-Rx &amp; lab reports) *</label>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(240px, 2fr) minmax(190px, 1fr) minmax(170px, 1fr)', gap: 12, alignItems: 'end', marginBottom: 14 }}>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label>2. Select Patient<span className="req">*</span></label>
               <SearchableSelect
                 value={form.patientMrn}
                 onChange={handleSelectPatient}
@@ -398,7 +468,7 @@ export const DischargeSummaryPage: React.FC = () => {
                 required
               />
             </div>
-            <div className="form-field" style={{ marginBottom: 0 }}>
+            <div className="field" style={{ marginBottom: 0 }}>
               <label>Discharge Type (NABH AAC.12)</label>
               <select
                 value={form.dischargeType}
@@ -411,20 +481,26 @@ export const DischargeSummaryPage: React.FC = () => {
               </select>
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
-              <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
-                <FileText size={15} /> Generate Summary
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={handleProceed}
+                disabled={!form.patientMrn}
+                style={{ width: '100%', height: 37, justifyContent: 'center' }}
+              >
+                Proceed
               </button>
             </div>
           </div>
 
           {showEditor && form.patientMrn && (
             <div style={{ borderTop: '1px solid var(--border-strong)', paddingTop: 14, marginTop: 8 }}>
-              <div className="form-grid" style={{ marginBottom: 12 }}>
-                <div className="form-field">
+              <div className="form-grid" style={{ marginBottom: 12, alignItems: 'end' }}>
+                <div className="field">
                   <label>IPD / Episode No</label>
                   <input value={form.ipdNo} onChange={(e) => setForm((p) => ({ ...p, ipdNo: e.target.value }))} />
                 </div>
-                <div className="form-field">
+                <div className="field">
                   <label>Ward / Bed No</label>
                   <input
                     placeholder="e.g., Ward 2 / Bed 14"
@@ -432,7 +508,7 @@ export const DischargeSummaryPage: React.FC = () => {
                     onChange={(e) => setForm((p) => ({ ...p, wardBedNo: e.target.value }))}
                   />
                 </div>
-                <div className="form-field">
+                <div className="field">
                   <label>Admission Date &amp; Time</label>
                   <input
                     type="datetime-local"
@@ -440,7 +516,7 @@ export const DischargeSummaryPage: React.FC = () => {
                     onChange={(e) => setForm((p) => ({ ...p, admissionDateTime: e.target.value }))}
                   />
                 </div>
-                <div className="form-field">
+                <div className="field">
                   <label>Discharge Date &amp; Time</label>
                   <input
                     type="datetime-local"
@@ -448,7 +524,7 @@ export const DischargeSummaryPage: React.FC = () => {
                     onChange={(e) => setForm((p) => ({ ...p, dischargeDateTime: e.target.value }))}
                   />
                 </div>
-                <div className="form-field">
+                <div className="field">
                   <label>Final Diagnosis</label>
                   <input
                     value={form.finalDiagnosis}
@@ -456,7 +532,7 @@ export const DischargeSummaryPage: React.FC = () => {
                     placeholder="Primary diagnosis"
                   />
                 </div>
-                <div className="form-field">
+                <div className="field">
                   <label>ICD-10 Code</label>
                   <input
                     value={form.icd10Code}
@@ -469,7 +545,7 @@ export const DischargeSummaryPage: React.FC = () => {
               {/* Specialty Inputs */}
               {form.templateId === 'SURGICAL_POSTOP' && form.surgicalDetails && (
                 <div className="form-grid" style={{ background: '#f8fafc', padding: 10, borderRadius: 6, marginBottom: 12 }}>
-                  <div className="form-field">
+                  <div className="field">
                     <label>Surgeon Name</label>
                     <input
                       value={form.surgicalDetails.surgeonName}
@@ -478,7 +554,7 @@ export const DischargeSummaryPage: React.FC = () => {
                       }
                     />
                   </div>
-                  <div className="form-field">
+                  <div className="field">
                     <label>Anesthesia Type</label>
                     <input
                       value={form.surgicalDetails.anesthesiaType}
@@ -487,7 +563,7 @@ export const DischargeSummaryPage: React.FC = () => {
                       }
                     />
                   </div>
-                  <div className="form-field">
+                  <div className="field">
                     <label>Implant Name</label>
                     <input
                       value={form.surgicalDetails.implantName}
@@ -496,7 +572,7 @@ export const DischargeSummaryPage: React.FC = () => {
                       }
                     />
                   </div>
-                  <div className="form-field">
+                  <div className="field">
                     <label>Implant Serial / Lot No</label>
                     <input
                       value={form.surgicalDetails.implantSerialNo}
@@ -510,7 +586,7 @@ export const DischargeSummaryPage: React.FC = () => {
 
               {form.templateId === 'MATERNITY_NEONATAL' && form.maternityDetails && (
                 <div className="form-grid" style={{ background: '#f8fafc', padding: 10, borderRadius: 6, marginBottom: 12 }}>
-                  <div className="form-field">
+                  <div className="field">
                     <label>Obstetric History (G/P/A/L)</label>
                     <input
                       value={form.maternityDetails.obstetricHistory}
@@ -519,7 +595,7 @@ export const DischargeSummaryPage: React.FC = () => {
                       }
                     />
                   </div>
-                  <div className="form-field">
+                  <div className="field">
                     <label>Mode of Delivery</label>
                     <input
                       value={form.maternityDetails.deliveryMode}
@@ -528,7 +604,7 @@ export const DischargeSummaryPage: React.FC = () => {
                       }
                     />
                   </div>
-                  <div className="form-field">
+                  <div className="field">
                     <label>Baby Sex / Birth Weight (kg)</label>
                     <input
                       value={form.maternityDetails.birthWeightKg}
@@ -538,7 +614,7 @@ export const DischargeSummaryPage: React.FC = () => {
                       }
                     />
                   </div>
-                  <div className="form-field">
+                  <div className="field">
                     <label>Apgar (1 min / 5 min)</label>
                     <input
                       value={`${form.maternityDetails.apgar1Min}/${form.maternityDetails.apgar5Min}`}
@@ -553,7 +629,7 @@ export const DischargeSummaryPage: React.FC = () => {
 
               {form.templateId === 'DAYCARE_SHORT_STAY' && form.daycareDetails && (
                 <div className="form-grid" style={{ background: '#f8fafc', padding: 10, borderRadius: 6, marginBottom: 12 }}>
-                  <div className="form-field">
+                  <div className="field">
                     <label>Daycare Unit Type</label>
                     <input
                       value={form.daycareDetails.unitType}
@@ -562,7 +638,7 @@ export const DischargeSummaryPage: React.FC = () => {
                       }
                     />
                   </div>
-                  <div className="form-field">
+                  <div className="field">
                     <label>Time In</label>
                     <input
                       value={form.daycareDetails.timeIn}
@@ -571,7 +647,7 @@ export const DischargeSummaryPage: React.FC = () => {
                       }
                     />
                   </div>
-                  <div className="form-field">
+                  <div className="field">
                     <label>Time Out</label>
                     <input
                       value={form.daycareDetails.timeOut}
@@ -585,7 +661,7 @@ export const DischargeSummaryPage: React.FC = () => {
 
               {form.templateId === 'EMERGENCY_ICU' && form.emergencyIcuDetails && (
                 <div className="form-grid" style={{ background: '#f8fafc', padding: 10, borderRadius: 6, marginBottom: 12 }}>
-                  <div className="form-field">
+                  <div className="field">
                     <label>Triage Category</label>
                     <select
                       value={form.emergencyIcuDetails.triageCategory}
@@ -598,7 +674,7 @@ export const DischargeSummaryPage: React.FC = () => {
                       <option value="Green (Non-urgent)">Green (Non-urgent)</option>
                     </select>
                   </div>
-                  <div className="form-field">
+                  <div className="field">
                     <label>GCS Score</label>
                     <input
                       value={form.emergencyIcuDetails.gcsScore}
@@ -607,7 +683,7 @@ export const DischargeSummaryPage: React.FC = () => {
                       }
                     />
                   </div>
-                  <div className="form-field">
+                  <div className="field">
                     <label>Stabilization Measures</label>
                     <input
                       value={form.emergencyIcuDetails.stabilizationMeasures}
@@ -622,7 +698,7 @@ export const DischargeSummaryPage: React.FC = () => {
                 </div>
               )}
 
-              <div className="form-field">
+              <div className="field">
                 <label>Course in Hospital &amp; Treatment Given</label>
                 <textarea
                   rows={3}
@@ -638,126 +714,181 @@ export const DischargeSummaryPage: React.FC = () => {
                 </button>
               </div>
               {form.investigations.map((inv, idx) => (
-                <div key={idx} style={{ display: 'grid', gridTemplateColumns: '1fr 1.5fr 2fr 1fr', gap: 6, marginBottom: 6 }}>
-                  <input
-                    placeholder="Date"
-                    value={inv.date}
-                    onChange={(e) =>
-                      setForm((p) => ({
-                        ...p,
-                        investigations: p.investigations.map((r, i) => (i === idx ? { ...r, date: e.target.value } : r)),
-                      }))
-                    }
-                  />
-                  <input
-                    placeholder="Modality"
-                    value={inv.modality}
-                    onChange={(e) =>
-                      setForm((p) => ({
-                        ...p,
-                        investigations: p.investigations.map((r, i) => (i === idx ? { ...r, modality: e.target.value } : r)),
-                      }))
-                    }
-                  />
-                  <input
-                    placeholder="Key Findings"
-                    value={inv.keyFindings}
-                    onChange={(e) =>
-                      setForm((p) => ({
-                        ...p,
-                        investigations: p.investigations.map((r, i) => (i === idx ? { ...r, keyFindings: e.target.value } : r)),
-                      }))
-                    }
-                  />
-                  <input
-                    placeholder="Remarks"
-                    value={inv.remarks}
-                    onChange={(e) =>
-                      setForm((p) => ({
-                        ...p,
-                        investigations: p.investigations.map((r, i) => (i === idx ? { ...r, remarks: e.target.value } : r)),
-                      }))
-                    }
-                  />
+                <div key={idx} style={{ display: 'grid', gridTemplateColumns: '1fr 1.5fr 2fr 1fr', gap: 8, marginBottom: 8 }}>
+                  <div className="field">
+                    <input
+                      placeholder="Date"
+                      value={inv.date}
+                      onChange={(e) =>
+                        setForm((p) => ({
+                          ...p,
+                          investigations: p.investigations.map((r, i) => (i === idx ? { ...r, date: e.target.value } : r)),
+                        }))
+                      }
+                    />
+                  </div>
+                  <div className="field">
+                    <input
+                      placeholder="Modality"
+                      value={inv.modality}
+                      onChange={(e) =>
+                        setForm((p) => ({
+                          ...p,
+                          investigations: p.investigations.map((r, i) => (i === idx ? { ...r, modality: e.target.value } : r)),
+                        }))
+                      }
+                    />
+                  </div>
+                  <div className="field">
+                    <input
+                      placeholder="Key Findings"
+                      value={inv.keyFindings}
+                      onChange={(e) =>
+                        setForm((p) => ({
+                          ...p,
+                          investigations: p.investigations.map((r, i) => (i === idx ? { ...r, keyFindings: e.target.value } : r)),
+                        }))
+                      }
+                    />
+                  </div>
+                  <div className="field">
+                    <input
+                      placeholder="Remarks"
+                      value={inv.remarks}
+                      onChange={(e) =>
+                        setForm((p) => ({
+                          ...p,
+                          investigations: p.investigations.map((r, i) => (i === idx ? { ...r, remarks: e.target.value } : r)),
+                        }))
+                      }
+                    />
+                  </div>
                 </div>
               ))}
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, marginBottom: 6 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, marginBottom: 6 }}>
                 <strong style={{ fontSize: 12 }}>Discharge Medications ({form.medications.length})</strong>
                 <button type="button" className="btn btn-sm" onClick={addMedicationRow}>
                   <Plus size={13} /> Add Medication
                 </button>
               </div>
               {form.medications.map((med, idx) => (
-                <div key={idx} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1.5fr 1fr 1.5fr', gap: 6, marginBottom: 6 }}>
-                  <input
-                    placeholder="Medicine Name"
-                    value={med.genericBrandName}
-                    onChange={(e) =>
-                      setForm((p) => ({
-                        ...p,
-                        medications: p.medications.map((r, i) => (i === idx ? { ...r, genericBrandName: e.target.value } : r)),
-                      }))
-                    }
-                  />
-                  <input
-                    placeholder="Strength"
-                    value={med.strength}
-                    onChange={(e) =>
-                      setForm((p) => ({
-                        ...p,
-                        medications: p.medications.map((r, i) => (i === idx ? { ...r, strength: e.target.value } : r)),
-                      }))
-                    }
-                  />
-                  <input
-                    placeholder="Frequency"
-                    value={med.frequencyTiming}
-                    onChange={(e) =>
-                      setForm((p) => ({
-                        ...p,
-                        medications: p.medications.map((r, i) => (i === idx ? { ...r, frequencyTiming: e.target.value } : r)),
-                      }))
-                    }
-                  />
-                  <input
-                    placeholder="Duration"
-                    value={med.duration}
-                    onChange={(e) =>
-                      setForm((p) => ({
-                        ...p,
-                        medications: p.medications.map((r, i) => (i === idx ? { ...r, duration: e.target.value } : r)),
-                      }))
-                    }
-                  />
-                  <input
-                    placeholder="Instructions"
-                    value={med.instructions}
-                    onChange={(e) =>
-                      setForm((p) => ({
-                        ...p,
-                        medications: p.medications.map((r, i) => (i === idx ? { ...r, instructions: e.target.value } : r)),
-                      }))
-                    }
-                  />
+                <div key={idx} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1.5fr 1fr 1.5fr', gap: 8, marginBottom: 8 }}>
+                  <div className="field">
+                    <input
+                      placeholder="Medicine Name"
+                      value={med.genericBrandName}
+                      onChange={(e) =>
+                        setForm((p) => ({
+                          ...p,
+                          medications: p.medications.map((r, i) => (i === idx ? { ...r, genericBrandName: e.target.value } : r)),
+                        }))
+                      }
+                    />
+                  </div>
+                  <div className="field">
+                    <input
+                      placeholder="Strength"
+                      value={med.strength}
+                      onChange={(e) =>
+                        setForm((p) => ({
+                          ...p,
+                          medications: p.medications.map((r, i) => (i === idx ? { ...r, strength: e.target.value } : r)),
+                        }))
+                      }
+                    />
+                  </div>
+                  <div className="field">
+                    <input
+                      placeholder="Frequency"
+                      value={med.frequencyTiming}
+                      onChange={(e) =>
+                        setForm((p) => ({
+                          ...p,
+                          medications: p.medications.map((r, i) => (i === idx ? { ...r, frequencyTiming: e.target.value } : r)),
+                        }))
+                      }
+                    />
+                  </div>
+                  <div className="field">
+                    <input
+                      placeholder="Duration"
+                      value={med.duration}
+                      onChange={(e) =>
+                        setForm((p) => ({
+                          ...p,
+                          medications: p.medications.map((r, i) => (i === idx ? { ...r, duration: e.target.value } : r)),
+                        }))
+                      }
+                    />
+                  </div>
+                  <div className="field">
+                    <input
+                      placeholder="Instructions"
+                      value={med.instructions}
+                      onChange={(e) =>
+                        setForm((p) => ({
+                          ...p,
+                          medications: p.medications.map((r, i) => (i === idx ? { ...r, instructions: e.target.value } : r)),
+                        }))
+                      }
+                    />
+                  </div>
                 </div>
               ))}
+
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  gap: 10,
+                  marginTop: 18,
+                  paddingTop: 14,
+                  borderTop: '1px solid var(--border-strong)',
+                }}
+              >
+                <button type="submit" className="btn btn-primary" style={{ minWidth: 190, height: 38, justifyContent: 'center' }}>
+                  <FileText size={15} /> Generate Summary
+                </button>
+              </div>
             </div>
           )}
         </form>
       </div>
 
-      {/* Live Printable Preview */}
-      {generatedPreview && (
-        <div style={{ marginTop: 16 }}>
-          <div
-            className="no-print"
-            style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}
-          >
-            <strong style={{ fontSize: 13 }}>Preview: {generatedPreview.id}</strong>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button type="button" className="btn btn-sm" onClick={() => setShowEditor((v) => !v)}>
-                {showEditor ? 'Hide Form' : 'Edit Fields'}
+      {/* Centered Printable Preview Modal */}
+      <CenterModal
+        open={Boolean(generatedPreview)}
+        printable
+        maxWidth={920}
+        title={generatedPreview ? `Discharge Summary · ${generatedPreview.id}` : 'Discharge Summary'}
+        badge={
+          generatedPreview ? (
+            <span className="badge badge-info">
+              {TEMPLATE_OPTIONS.find((t) => t.id === generatedPreview.templateId)?.title || generatedPreview.templateId}
+            </span>
+          ) : undefined
+        }
+        onClose={() => {
+          setGeneratedPreview(null);
+          setShowEditor(true);
+        }}
+      >
+        {generatedPreview && (
+          <>
+            <div
+              className="no-print"
+              style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 8, marginBottom: 12 }}
+            >
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  setGeneratedPreview(null);
+                  setShowEditor(true);
+                }}
+              >
+                Edit in Form
               </button>
               <button type="button" className="btn btn-sm btn-primary" onClick={() => window.print()}>
                 <Printer size={14} /> Print / Save PDF
@@ -773,91 +904,289 @@ export const DischargeSummaryPage: React.FC = () => {
                 <X size={14} /> Close
               </button>
             </div>
-          </div>
-          <DischargeSummaryPrintView
-            summary={generatedPreview}
-            patient={patients.find((p) => p.mrn === generatedPreview.patientMrn) || selectedPatient}
-            clinic={clinic}
-          />
-        </div>
-      )}
+            <DischargeSummaryPrintView
+              summary={generatedPreview}
+              patient={patients.find((p) => p.mrn === generatedPreview.patientMrn) || selectedPatient}
+              clinic={clinic}
+            />
+            <div
+              className="no-print"
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                alignItems: 'center',
+                gap: 8,
+                marginTop: 16,
+                paddingTop: 14,
+                borderTop: '1px solid var(--border-strong)',
+              }}
+            >
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  setGeneratedPreview(null);
+                  setShowEditor(true);
+                }}
+              >
+                Edit in Form
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  setGeneratedPreview(null);
+                  setShowEditor(true);
+                }}
+              >
+                <X size={14} /> Close
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => window.print()}>
+                <Printer size={14} /> Print / Save PDF
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                onClick={() => {
+                  const saved = saveDischargeSummary({ ...generatedPreview, status: 'Generated' });
+                  setGeneratedPreview(null);
+                  setShowEditor(false);
+                  setStatusMsg(`Discharge Summary ${saved.id} generated and saved.`);
+                }}
+              >
+                <FileText size={14} /> Generate Summary
+              </button>
+            </div>
+          </>
+        )}
+      </CenterModal>
 
       {/* History Table */}
       <div className="card no-print" style={{ marginTop: 16 }}>
-        <div className="card-header">
+        <div className="card-header" style={{ flexWrap: 'wrap', gap: 10 }}>
           <div>
-            <h3 className="card-title">Generated Discharge Summaries ({dischargeSummaries.length})</h3>
+            <h3 className="card-title">Generated Discharge Summaries ({filteredSummaries.length})</h3>
             <p className="card-subtitle">Click View / Print to preview or print any saved discharge summary</p>
           </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div className="filter-pills" style={{ marginBottom: 0 }}>
+              <button
+                type="button"
+                className={`pill-btn ${templateFilter === 'ALL' ? 'active' : ''}`}
+                onClick={() => setTemplateFilter('ALL')}
+              >
+                All Templates
+              </button>
+              {TEMPLATE_OPTIONS.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className={`pill-btn ${templateFilter === t.id ? 'active' : ''}`}
+                  onClick={() => setTemplateFilter(t.id)}
+                >
+                  {t.title}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
-        <div className="table-wrap">
-          <table>
+
+        <div
+          style={{
+            display: 'flex',
+            gap: 8,
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            marginBottom: 14,
+            padding: '10px 12px',
+            background: '#f8fafc',
+            borderRadius: 8,
+            border: '1px solid var(--border-subtle)',
+          }}
+        >
+          <div style={{ position: 'relative', flex: '1 1 240px', minWidth: 200 }}>
+            <Search size={13} style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: '#64748b' }} />
+            <input
+              value={summarySearch}
+              onChange={(e) => setSummarySearch(e.target.value)}
+              placeholder="Search Summary ID, Patient, MRN, or Diagnosis..."
+              style={{
+                width: '100%',
+                padding: '6px 10px 6px 28px',
+                borderRadius: 6,
+                border: '1px solid var(--border-strong)',
+                fontSize: 12.5,
+                background: '#ffffff',
+              }}
+            />
+          </div>
+          <select
+            aria-label="Filter by Discharge Type"
+            value={dischargeTypeFilter}
+            onChange={(e) => setDischargeTypeFilter(e.target.value as 'ALL' | DischargeType)}
+            style={{
+              padding: '6px 10px',
+              borderRadius: 6,
+              border: '1px solid var(--border-strong)',
+              fontSize: 12.5,
+              background: '#ffffff',
+            }}
+          >
+            <option value="ALL">All Discharge Types</option>
+            <option value="Routine / Planned">Routine / Planned</option>
+            <option value="LAMA / DAMA">LAMA / DAMA</option>
+            <option value="Referred / Transferred">Referred / Transferred</option>
+            <option value="Death Summary">Death Summary</option>
+          </select>
+          <label
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
+              fontSize: 12,
+              fontWeight: 600,
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <span>From</span>
+            <input
+              type="date"
+              aria-label="Filter from date"
+              title="From date"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              style={{ padding: '5px 8px', borderRadius: 6, border: '1px solid var(--border-strong)', fontSize: 12.5, background: '#ffffff' }}
+            />
+          </label>
+          <label
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
+              fontSize: 12,
+              fontWeight: 600,
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <span>To</span>
+            <input
+              type="date"
+              aria-label="Filter to date"
+              title="To date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              style={{ padding: '5px 8px', borderRadius: 6, border: '1px solid var(--border-strong)', fontSize: 12.5, background: '#ffffff' }}
+            />
+          </label>
+          {hasActiveSummaryFilters && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                setTemplateFilter('ALL');
+                setDischargeTypeFilter('ALL');
+                setDateFrom('');
+                setDateTo('');
+                setSummarySearch('');
+              }}
+            >
+              Clear Filters
+            </button>
+          )}
+        </div>
+        <div style={{ overflowX: 'auto' }}>
+          <table className="data-table">
             <thead>
               <tr>
-                <th>ID</th>
-                <th>Patient</th>
+                <th>Summary ID &amp; Date</th>
+                <th>Patient &amp; MRN</th>
                 <th>Template</th>
                 <th>Discharge Type</th>
                 <th>Final Diagnosis</th>
-                <th>Created</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {dischargeSummaries.length > 0 ? (
-                dischargeSummaries.map((ds) => {
+              {filteredSummaries.length > 0 ? (
+                filteredSummaries.map((ds) => {
                   const pt = patients.find((p) => p.mrn === ds.patientMrn);
                   const tpl = TEMPLATE_OPTIONS.find((t) => t.id === ds.templateId);
                   return (
                     <tr key={ds.id}>
-                      <td><strong>{ds.id}</strong></td>
-                      <td>{pt ? `${pt.name} (${pt.mrn})` : ds.patientMrn}</td>
+                      <td>
+                        <div style={{ fontFamily: 'monospace', fontWeight: 700 }}>{ds.id}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                          {new Date(ds.createdAt).toLocaleString('en-IN', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            hour12: true,
+                          })}
+                        </div>
+                      </td>
+                      <td>
+                        <div style={{ fontWeight: 700 }}>{pt?.name || ds.patientMrn}</div>
+                        <div style={{ fontSize: 11.5, fontFamily: 'monospace', color: 'var(--text-muted)' }}>
+                          {ds.patientMrn}
+                        </div>
+                      </td>
                       <td><span className="badge badge-info">{tpl?.title || ds.templateId}</span></td>
-                      <td>{ds.dischargeType}</td>
+                      <td><span className="badge">{ds.dischargeType}</span></td>
                       <td>{ds.finalDiagnosis || '—'}</td>
-                      <td>{new Date(ds.createdAt).toLocaleDateString('en-IN')}</td>
-                      <td style={{ display: 'flex', gap: 6 }}>
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          onClick={() => {
-                            const defaults = createEmptySummary(
-                              ds.templateId,
-                              clinic.contactNumber,
-                              loggedInUser?.name || '',
-                              currentStaff?.registrationNumber || ''
-                            );
-                            setGeneratedPreview(ds);
-                            setForm({
-                              ...defaults,
-                              ...ds,
-                              surgicalDetails: { ...defaults.surgicalDetails!, ...(ds.surgicalDetails || {}) },
-                              maternityDetails: { ...defaults.maternityDetails!, ...(ds.maternityDetails || {}) },
-                              daycareDetails: { ...defaults.daycareDetails!, ...(ds.daycareDetails || {}) },
-                              emergencyIcuDetails: { ...defaults.emergencyIcuDetails!, ...(ds.emergencyIcuDetails || {}) },
-                            });
-                            setShowEditor(false);
-                          }}
-                        >
-                          <Eye size={12} /> View / Print
-                        </button>
-                        {canDelete(currentRole, 'discharge_summary') && (
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                           <button
                             type="button"
-                            className="btn btn-sm btn-danger"
-                            onClick={() => deleteDischargeSummary(ds.id)}
+                            className="btn btn-sm"
+                            onClick={() => {
+                              const defaults = createEmptySummary(
+                                ds.templateId,
+                                clinic.contactNumber,
+                                loggedInUser?.name || '',
+                                currentStaff?.registrationNumber || ''
+                              );
+                              setGeneratedPreview(ds);
+                              setForm({
+                                ...defaults,
+                                ...ds,
+                                surgicalDetails: { ...defaults.surgicalDetails!, ...(ds.surgicalDetails || {}) },
+                                maternityDetails: { ...defaults.maternityDetails!, ...(ds.maternityDetails || {}) },
+                                daycareDetails: { ...defaults.daycareDetails!, ...(ds.daycareDetails || {}) },
+                                emergencyIcuDetails: { ...defaults.emergencyIcuDetails!, ...(ds.emergencyIcuDetails || {}) },
+                              });
+                            }}
                           >
-                            <Trash2 size={12} />
+                            <Eye size={12} /> View / Print
                           </button>
-                        )}
+                          {canDelete(currentRole, 'discharge_summary') && (
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-danger"
+                              onClick={async () => {
+                                const ok = await confirm({
+                                  title: 'Delete Discharge Summary',
+                                  message: `Delete discharge summary ${ds.id} for ${pt?.name || ds.patientMrn}?`,
+                                  confirmLabel: 'Delete Summary',
+                                  variant: 'danger',
+                                });
+                                if (!ok) return;
+                                deleteDischargeSummary(ds.id);
+                              }}
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
                 })
               ) : (
                 <tr>
-                  <td colSpan={7} style={{ textAlign: 'center', color: '#64748b' }}>
-                    No discharge summaries generated yet. Select a template and patient above to generate one.
+                  <td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                    No discharge summaries match your search.
                   </td>
                 </tr>
               )}

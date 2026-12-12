@@ -20,8 +20,14 @@ export function setAuthCookies(res, accessToken, expiresIn = 28800) {
 }
 
 export function clearAuthCookies(res) {
-  res.clearCookie('eopd_jwt', { path: '/' });
-  res.clearCookie('eopd_refresh', { path: '/' });
+  const opts = {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: COOKIE_SECURE,
+    path: '/',
+  };
+  res.clearCookie('eopd_jwt', opts);
+  res.clearCookie('eopd_refresh', opts);
 }
 
 export function hashPassword(password) {

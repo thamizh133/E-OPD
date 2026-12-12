@@ -26,6 +26,7 @@ import {
 import { useEopd } from '../context/EopdContext';
 import { ROLE_META, isPageAllowedForRole } from '../data/rbac';
 import { PageId } from '../types/eopd';
+import { CenterModal } from './CenterModal';
 import { SlideDrawer } from './SlideDrawer';
 
 interface NavItem {
@@ -110,6 +111,8 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     currentRole,
     currentPage,
     clinic,
+    staff,
+    patients,
     alerts,
     globalSearch,
     setGlobalSearch,
@@ -123,9 +126,29 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [alertDrawerOpen, setAlertDrawerOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
 
   const visibleAlerts =
-    currentRole === 'ADMIN' ? alerts : alerts.filter((a) => a.roleColor === currentRole);
+    currentRole === 'ADMIN'
+      ? alerts
+      : alerts.filter((a) => {
+          if (a.roleColor !== currentRole) return false;
+          if (!a.targetUsername && !a.targetStaffId && !a.targetName) return true;
+          const myStaff = staff.find(
+            (s) =>
+              s.role === currentRole &&
+              ((loggedInUser?.username && s.loginUsername?.toLowerCase() === loggedInUser.username.toLowerCase()) ||
+                (loggedInUser?.name && s.name.toLowerCase() === loggedInUser.name.toLowerCase()))
+          );
+          if (a.targetUsername && loggedInUser?.username) {
+            if (a.targetUsername.toLowerCase() === loggedInUser.username.toLowerCase()) return true;
+          }
+          if (a.targetStaffId && myStaff?.id === a.targetStaffId) return true;
+          if (a.targetName && loggedInUser?.name && a.targetName.toLowerCase() === loggedInUser.name.toLowerCase()) {
+            return true;
+          }
+          return false;
+        });
   const unackCount = visibleAlerts.filter((a) => !a.acknowledged).length;
 
   const toggleSidebar = () => {
@@ -254,9 +277,48 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span className="badge" style={{ padding: '5px 10px' }}>
-              {loggedInUser.name} ({roleMeta.shortLabel})
-            </span>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setProfileOpen(true)}
+              title="View User Profile"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 7,
+                padding: '3px 10px 3px 4px',
+                borderRadius: 999,
+                background: '#f8fafc',
+                border: '1px solid var(--border-strong)',
+              }}
+            >
+              <span
+                style={{
+                  width: 24,
+                  height: 24,
+                  borderRadius: '50%',
+                  background: '#0f172a',
+                  color: '#ffffff',
+                  fontSize: 11,
+                  fontWeight: 700,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                {loggedInUser.name
+                  .split(/\s+/)
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .map((part) => part[0]?.toUpperCase() || '')
+                  .join('') || 'U'}
+              </span>
+              <span style={{ fontWeight: 600, fontSize: 12.5 }}>{loggedInUser.name}</span>
+              <span className="badge" style={{ fontSize: 10.5, padding: '1px 6px' }}>
+                {roleMeta.shortLabel}
+              </span>
+            </button>
 
             <button
               className="btn btn-sm btn-danger"
@@ -316,6 +378,147 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           </button>
         ))}
       </nav>
+
+      {/* User Profile Modal */}
+      {(() => {
+        const matchedStaff = staff.find(
+          (s) =>
+            (loggedInUser.staffId && s.id === loggedInUser.staffId) ||
+            (loggedInUser.username && s.loginUsername?.toLowerCase() === loggedInUser.username.toLowerCase()) ||
+            s.name.toLowerCase() === loggedInUser.name.toLowerCase()
+        );
+        const matchedPatient =
+          currentRole === 'PATIENT'
+            ? patients.find(
+                (p) =>
+                  (loggedInUser.patientMrn && p.mrn === loggedInUser.patientMrn) ||
+                  p.phoneNumber === loggedInUser.username ||
+                  p.name.toLowerCase() === loggedInUser.name.toLowerCase()
+              )
+            : undefined;
+        const initials =
+          loggedInUser.name
+            .split(/\s+/)
+            .filter(Boolean)
+            .slice(0, 2)
+            .map((part) => part[0]?.toUpperCase() || '')
+            .join('') || 'U';
+        return (
+          <CenterModal
+            open={profileOpen}
+            maxWidth={540}
+            title="User Profile"
+            badge={<span className="badge flow-badge-DOCTOR">{roleMeta.shortLabel}</span>}
+            onClose={() => setProfileOpen(false)}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 14,
+                  padding: 14,
+                  borderRadius: 10,
+                  background: '#f8fafc',
+                  border: '1px solid var(--border-subtle)',
+                }}
+              >
+                <div
+                  style={{
+                    width: 52,
+                    height: 52,
+                    borderRadius: '50%',
+                    background: '#0f172a',
+                    color: '#ffffff',
+                    fontSize: 18,
+                    fontWeight: 700,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  {initials}
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: '#0f172a' }}>{loggedInUser.name}</div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+                    {roleMeta.label} · @{loggedInUser.username}
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                    {clinic.establishmentName}
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10 }}>
+                <div style={{ padding: 10, borderRadius: 8, background: '#ffffff', border: '1px solid var(--border-subtle)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>Role</div>
+                  <div style={{ fontSize: 13.5, fontWeight: 600 }}>{roleMeta.label}</div>
+                </div>
+                <div style={{ padding: 10, borderRadius: 8, background: '#ffffff', border: '1px solid var(--border-subtle)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>Username</div>
+                  <div style={{ fontSize: 13.5, fontWeight: 600, fontFamily: 'monospace' }}>{loggedInUser.username}</div>
+                </div>
+
+                {matchedStaff && (
+                  <>
+                    <div style={{ padding: 10, borderRadius: 8, background: '#ffffff', border: '1px solid var(--border-subtle)' }}>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>Staff ID</div>
+                      <div style={{ fontSize: 13.5, fontWeight: 600, fontFamily: 'monospace' }}>{matchedStaff.id}</div>
+                    </div>
+                    <div style={{ padding: 10, borderRadius: 8, background: '#ffffff', border: '1px solid var(--border-subtle)' }}>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>Qualification / Degree</div>
+                      <div style={{ fontSize: 13.5, fontWeight: 600 }}>{matchedStaff.degree || '—'}</div>
+                    </div>
+                    <div style={{ padding: 10, borderRadius: 8, background: '#ffffff', border: '1px solid var(--border-subtle)' }}>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>Registration No.</div>
+                      <div style={{ fontSize: 13.5, fontWeight: 600 }}>{matchedStaff.registrationNumber || '—'}</div>
+                    </div>
+                  </>
+                )}
+
+                {matchedPatient && (
+                  <>
+                    <div style={{ padding: 10, borderRadius: 8, background: '#ffffff', border: '1px solid var(--border-subtle)' }}>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>Patient MRN</div>
+                      <div style={{ fontSize: 13.5, fontWeight: 600, fontFamily: 'monospace' }}>{matchedPatient.mrn}</div>
+                    </div>
+                    <div style={{ padding: 10, borderRadius: 8, background: '#ffffff', border: '1px solid var(--border-subtle)' }}>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>Age / Sex</div>
+                      <div style={{ fontSize: 13.5, fontWeight: 600 }}>{matchedPatient.age}Y / {matchedPatient.sex}</div>
+                    </div>
+                    <div style={{ padding: 10, borderRadius: 8, background: '#ffffff', border: '1px solid var(--border-subtle)' }}>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>Phone</div>
+                      <div style={{ fontSize: 13.5, fontWeight: 600 }}>{matchedPatient.phoneNumber || '—'}</div>
+                    </div>
+                    <div style={{ padding: 10, borderRadius: 8, background: '#ffffff', border: '1px solid var(--border-subtle)' }}>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>Address</div>
+                      <div style={{ fontSize: 13.5, fontWeight: 600 }}>{matchedPatient.address || '—'}</div>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, paddingTop: 6 }}>
+                <button type="button" className="btn btn-sm" onClick={() => setProfileOpen(false)}>
+                  Close
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger"
+                  onClick={() => {
+                    setProfileOpen(false);
+                    logoutUser();
+                  }}
+                >
+                  <LogIn size={13} /> Logout
+                </button>
+              </div>
+            </div>
+          </CenterModal>
+        );
+      })()}
 
       {/* Warning & Alert Dialogues Slide Drawer */}
       <SlideDrawer

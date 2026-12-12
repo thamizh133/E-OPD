@@ -131,6 +131,12 @@ const PageRouter: React.FC = () => {
       : isPatientPath
         ? 'Patient_Login_Page'
         : 'Signup_Login';
+    if (typeof window !== 'undefined') {
+      const targetRoute = PAGE_ROUTES[publicPage];
+      if (window.location.pathname !== targetRoute && window.location.pathname !== '/') {
+        window.history.replaceState(null, '', targetRoute);
+      }
+    }
     return <Layout>{renderPage(publicPage)}</Layout>;
   }
 
