@@ -115,6 +115,7 @@ router.get('/bootstrap', requireAuth, async (req, res) => {
         bills: data.bills.filter((b) => b.patientMrn === mrn),
         alerts: [],
         dischargeSummaries: [],
+        clinicalNotes: [],
       });
     }
     return res.json(data);
@@ -548,6 +549,43 @@ router.delete('/discharge-summaries/:id', requireAuth, requirePerm('discharge_su
   try {
     await pool.query('DELETE FROM eopd_discharge_summaries WHERE id = ?', [req.params.id]);
     return res.json({ dischargeSummaries: await fetchAll('eopd_discharge_summaries', 'updated_at DESC') });
+  } catch (err) {
+    return res.status(500).json({ error: String(err) });
+  }
+});
+
+router.get('/clinical-notes', requireAuth, requirePerm('clinical_notes', 'read'), async (_req, res) => {
+  try {
+    return res.json({ clinicalNotes: await fetchAll('eopd_clinical_notes', 'updated_at DESC') });
+  } catch (err) {
+    return res.status(500).json({ error: String(err) });
+  }
+});
+
+router.post('/clinical-notes', requireAuth, requirePerm('clinical_notes', 'create'), async (req, res) => {
+  try {
+    const note = req.body;
+    const user = req.auth?.user;
+    if (!note?.id || !note?.patientMrn) {
+      return res.status(400).json({ error: 'id and patientMrn are required' });
+    }
+    const [existingRows] = await pool.query('SELECT data FROM eopd_clinical_notes WHERE id = ? LIMIT 1', [note.id]);
+    const existing = existingRows.length > 0 ? parseJsonCol(existingRows[0].data) : null;
+    const stamped = stampOwnership(note, existing, user);
+    await pool.query(
+      'INSERT INTO eopd_clinical_notes (id, patient_mrn, data) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE patient_mrn = VALUES(patient_mrn), data = VALUES(data)',
+      [stamped.id, stamped.patientMrn, JSON.stringify(stamped)]
+    );
+    return res.json({ clinicalNotes: await fetchAll('eopd_clinical_notes', 'updated_at DESC') });
+  } catch (err) {
+    return res.status(500).json({ error: String(err) });
+  }
+});
+
+router.delete('/clinical-notes/:id', requireAuth, requirePerm('clinical_notes', 'delete'), async (req, res) => {
+  try {
+    await pool.query('DELETE FROM eopd_clinical_notes WHERE id = ?', [req.params.id]);
+    return res.json({ clinicalNotes: await fetchAll('eopd_clinical_notes', 'updated_at DESC') });
   } catch (err) {
     return res.status(500).json({ error: String(err) });
   }

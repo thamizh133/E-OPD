@@ -3,6 +3,7 @@ import {
   AlertDialogue,
   BillLineItem,
   BillRecord,
+  ClinicalNoteEntry,
   ClinicRegistration,
   DischargeSummary,
   EPrescription,
@@ -34,6 +35,7 @@ interface PersistedState {
   bills: BillRecord[];
   alerts: AlertDialogue[];
   dischargeSummaries: DischargeSummary[];
+  clinicalNotes: ClinicalNoteEntry[];
 }
 
 export interface SessionUser {
@@ -66,6 +68,7 @@ function loadInitialState(): PersistedState {
     bills: [],
     alerts: [],
     dischargeSummaries: [],
+    clinicalNotes: [],
   };
 }
 
@@ -132,6 +135,8 @@ interface EopdContextValue extends PersistedState {
   addAlert: (alert: Omit<AlertDialogue, 'id' | 'timestamp' | 'acknowledged'>) => void;
   saveDischargeSummary: (summary: Omit<DischargeSummary, 'id' | 'createdAt'> & { id?: string }) => DischargeSummary;
   deleteDischargeSummary: (id: string) => void;
+  saveClinicalNote: (note: Omit<ClinicalNoteEntry, 'id' | 'createdAt'> & { id?: string }) => ClinicalNoteEntry;
+  deleteClinicalNote: (id: string) => void;
   resetDemoData: () => void;
 }
 
@@ -175,6 +180,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
         bills: data.bills,
         alerts: data.alerts,
         dischargeSummaries: data.dischargeSummaries || [],
+        clinicalNotes: data.clinicalNotes || [],
       }));
       setSelectedPatientMrn((cur) => cur || data.patients[0]?.mrn || '');
       setSelectedVisitId((cur) => cur || data.visits[0]?.id || '');
@@ -941,6 +947,48 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
       .catch((err) => handleDbError('Delete discharge summary failed', err));
   };
 
+  const saveClinicalNote = (
+    input: Omit<ClinicalNoteEntry, 'id' | 'createdAt'> & { id?: string }
+  ): ClinicalNoteEntry => {
+    const existing = input.id ? state.clinicalNotes.find((n) => n.id === input.id) : undefined;
+    const note: ClinicalNoteEntry = {
+      ...input,
+      id: input.id || `CN-2026-${String(state.clinicalNotes.length + 1).padStart(4, '0')}`,
+      createdAt: existing?.createdAt || new Date().toISOString(),
+      createdByUsername: existing?.createdByUsername || loggedInUser?.username || '',
+      createdByName: existing?.createdByName || loggedInUser?.name || '',
+      createdByRole: existing?.createdByRole || loggedInUser?.role || state.currentRole,
+      updatedByUsername: loggedInUser?.username || '',
+      updatedByName: loggedInUser?.name || '',
+      updatedByRole: loggedInUser?.role || state.currentRole,
+    };
+    setState((prev) => {
+      const exists = prev.clinicalNotes.some((n) => n.id === note.id);
+      return {
+        ...prev,
+        clinicalNotes: exists
+          ? prev.clinicalNotes.map((n) => (n.id === note.id ? note : n))
+          : [note, ...prev.clinicalNotes],
+      };
+    });
+    void eopdDb
+      .upsertClinicalNote(note)
+      .then((res) => setState((prev) => ({ ...prev, clinicalNotes: res.clinicalNotes })))
+      .catch((err) => handleDbError('Save clinical note failed', err));
+    return note;
+  };
+
+  const deleteClinicalNote = (id: string) => {
+    setState((prev) => ({
+      ...prev,
+      clinicalNotes: prev.clinicalNotes.filter((n) => n.id !== id),
+    }));
+    void eopdDb
+      .deleteClinicalNote(id)
+      .then((res) => setState((prev) => ({ ...prev, clinicalNotes: res.clinicalNotes })))
+      .catch((err) => handleDbError('Delete clinical note failed', err));
+  };
+
   const finalizeBill = (
     billType: 'E-Prescription' | 'Proprietary',
     items: BillLineItem[],
@@ -1160,6 +1208,8 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
         addAlert,
         saveDischargeSummary,
         deleteDischargeSummary,
+        saveClinicalNote,
+        deleteClinicalNote,
         resetDemoData,
       }}
     >

@@ -2,6 +2,7 @@ import {
   AlertDialogue,
   AuditLogEntry,
   BillRecord,
+  ClinicalNoteEntry,
   ClinicRegistration,
   DischargeSummary,
   EPrescription,
@@ -26,6 +27,7 @@ export interface EopdBootstrapPayload {
   bills: BillRecord[];
   alerts: AlertDialogue[];
   dischargeSummaries?: DischargeSummary[];
+  clinicalNotes?: ClinicalNoteEntry[];
 }
 
 export interface JwtUserSession {
@@ -154,6 +156,15 @@ export const eopdDb = {
     }),
   deleteDischargeSummary: (id: string) =>
     dbFetch<{ dischargeSummaries: DischargeSummary[] }>(`/discharge-summaries/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+  upsertClinicalNote: (note: ClinicalNoteEntry) =>
+    dbFetch<{ clinicalNotes: ClinicalNoteEntry[] }>('/clinical-notes', {
+      method: 'POST',
+      body: JSON.stringify(note),
+    }),
+  deleteClinicalNote: (id: string) =>
+    dbFetch<{ clinicalNotes: ClinicalNoteEntry[] }>(`/clinical-notes/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     }),
   getAuditLogs: (params?: { username?: string; role?: string; action?: string; limit?: number }) => {

@@ -11,6 +11,7 @@ export const RBAC_MATRIX = {
     inventory: 'CRUD',
     billing: 'READ',
     discharge_summary: 'READ',
+    clinical_notes: 'READ',
   },
   DOCTOR: {
     clinic: 'READ',
@@ -24,6 +25,7 @@ export const RBAC_MATRIX = {
     inventory: 'READ',
     billing: 'NONE',
     discharge_summary: 'CRUD',
+    clinical_notes: 'CRUD',
   },
   NURSE: {
     clinic: 'READ',
@@ -37,6 +39,7 @@ export const RBAC_MATRIX = {
     inventory: 'READ',
     billing: 'NONE',
     discharge_summary: 'CRU',
+    clinical_notes: 'CRU',
   },
   LAB_TECH: {
     clinic: 'READ',
@@ -50,6 +53,7 @@ export const RBAC_MATRIX = {
     inventory: 'READ',
     billing: 'NONE',
     discharge_summary: 'NONE',
+    clinical_notes: 'NONE',
   },
   PHARMACIST: {
     clinic: 'READ',
@@ -63,6 +67,7 @@ export const RBAC_MATRIX = {
     inventory: 'CRU',
     billing: 'CRU',
     discharge_summary: 'NONE',
+    clinical_notes: 'NONE',
   },
   PATIENT: {
     clinic: 'READ',
@@ -76,6 +81,7 @@ export const RBAC_MATRIX = {
     inventory: 'NONE',
     billing: 'READ',
     discharge_summary: 'NONE',
+    clinical_notes: 'NONE',
   },
 };
 

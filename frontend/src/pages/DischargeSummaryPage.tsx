@@ -821,8 +821,21 @@ export const DischargeSummaryPage: React.FC = () => {
                           type="button"
                           className="btn btn-sm"
                           onClick={() => {
+                            const defaults = createEmptySummary(
+                              ds.templateId,
+                              clinic.contactNumber,
+                              loggedInUser?.name || '',
+                              currentStaff?.registrationNumber || ''
+                            );
                             setGeneratedPreview(ds);
-                            setForm(ds);
+                            setForm({
+                              ...defaults,
+                              ...ds,
+                              surgicalDetails: { ...defaults.surgicalDetails!, ...(ds.surgicalDetails || {}) },
+                              maternityDetails: { ...defaults.maternityDetails!, ...(ds.maternityDetails || {}) },
+                              daycareDetails: { ...defaults.daycareDetails!, ...(ds.daycareDetails || {}) },
+                              emergencyIcuDetails: { ...defaults.emergencyIcuDetails!, ...(ds.emergencyIcuDetails || {}) },
+                            });
                             setShowEditor(false);
                           }}
                         >

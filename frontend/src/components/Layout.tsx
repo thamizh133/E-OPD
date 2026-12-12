@@ -76,6 +76,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: 'Patient_Vitals_page', label: 'Vitals & Complaints', icon: <HeartPulse size={15} /> },
       { id: 'Patient_Triage_page', label: 'Triage & Waiting List', icon: <Activity size={15} /> },
       { id: 'Prescribed_Patients_Page', label: 'Patients', icon: <Users size={15} /> },
+      { id: 'Clinical_Notes_Page', label: 'Follow-Up & Notes', icon: <Activity size={15} /> },
       { id: 'Discharge_Summary_Page', label: 'Discharge Summary', icon: <FileText size={15} /> },
     ],
   },

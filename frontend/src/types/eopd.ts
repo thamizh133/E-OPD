@@ -38,7 +38,8 @@ export type PageId =
   | 'Patient_Reports_Page'
   | 'Patient_Bills_Page'
   | 'Activity_Log_Page'
-  | 'Discharge_Summary_Page';
+  | 'Discharge_Summary_Page'
+  | 'Clinical_Notes_Page';
 
 export interface ClinicRegistration {
   id: string;
@@ -483,6 +484,46 @@ export interface DischargeSummary {
   verifiedByName: string;
   verifiedByRegNo: string;
   status: 'Draft' | 'Generated' | 'Approved';
+  createdAt: string;
+  createdByUsername?: string;
+  createdByName?: string;
+  createdByRole?: Role;
+  updatedByUsername?: string;
+  updatedByName?: string;
+  updatedByRole?: Role;
+}
+
+export type ClinicalNoteType =
+  | 'DOCTOR_PROGRESS'
+  | 'NURSE_FOLLOWUP'
+  | 'VITALS_CHECK'
+  | 'MEDICATION_ADMIN'
+  | 'WOUND_DRESSING'
+  | 'HANDOVER';
+
+export interface ClinicalNoteVitals {
+  tempF?: number;
+  pulse?: number;
+  bp?: string;
+  rr?: number;
+  spo2?: number;
+  painScore?: number;
+}
+
+export interface ClinicalNoteEntry {
+  id: string;
+  patientMrn: string;
+  visitId?: string;
+  noteType: ClinicalNoteType;
+  occurredAt: string;
+  followUpStatus?: 'Stable' | 'Improving' | 'Needs Attention' | 'Critical';
+  vitals?: ClinicalNoteVitals;
+  subjective?: string;
+  objective?: string;
+  assessment?: string;
+  plan?: string;
+  noteText: string;
+  nextReviewAt?: string;
   createdAt: string;
   createdByUsername?: string;
   createdByName?: string;
