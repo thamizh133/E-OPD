@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { DischargeSummaryPrintView } from '../components/DischargeSummaryPrintView';
-import { Eye, FileText, Plus, Printer, Trash2 } from '../components/Icons';
+import { Eye, FileText, Plus, Printer, Trash2, X } from '../components/Icons';
 import { SearchableSelect } from '../components/SearchableSelect';
 import { useEopd } from '../context/EopdContext';
 import { canDelete } from '../data/rbac';
@@ -344,16 +344,6 @@ export const DischargeSummaryPage: React.FC = () => {
               Step 1: Select Template &rarr; Step 2: Select Patient &rarr; Step 3: Click Generate &amp; Print/PDF
             </p>
           </div>
-          {generatedPreview && (
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button type="button" className="btn btn-sm" onClick={() => setShowEditor((v) => !v)}>
-                {showEditor ? 'Hide Form' : 'Edit Fields'}
-              </button>
-              <button type="button" className="btn btn-sm btn-primary" onClick={() => window.print()}>
-                <Printer size={14} /> Print / Save PDF
-              </button>
-            </div>
-          )}
         </div>
 
         {statusMsg && (
@@ -760,6 +750,30 @@ export const DischargeSummaryPage: React.FC = () => {
       {/* Live Printable Preview */}
       {generatedPreview && (
         <div style={{ marginTop: 16 }}>
+          <div
+            className="no-print"
+            style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}
+          >
+            <strong style={{ fontSize: 13 }}>Preview: {generatedPreview.id}</strong>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" className="btn btn-sm" onClick={() => setShowEditor((v) => !v)}>
+                {showEditor ? 'Hide Form' : 'Edit Fields'}
+              </button>
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => window.print()}>
+                <Printer size={14} /> Print / Save PDF
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  setGeneratedPreview(null);
+                  setShowEditor(true);
+                }}
+              >
+                <X size={14} /> Close
+              </button>
+            </div>
+          </div>
           <DischargeSummaryPrintView
             summary={generatedPreview}
             patient={patients.find((p) => p.mrn === generatedPreview.patientMrn) || selectedPatient}
