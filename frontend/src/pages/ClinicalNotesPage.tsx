@@ -25,7 +25,7 @@ function nowLocalInput(): string {
 
 function parseBp(bpStr?: string): { sys?: number; dia?: number } {
   if (!bpStr) return {};
-  const parts = bpStr.split('/').map((s) => Number(s.trim()));
+  const parts = String(bpStr).split('/').map((s) => Number(s.trim()));
   if (parts.length >= 2 && !Number.isNaN(parts[0]) && !Number.isNaN(parts[1])) {
     return { sys: parts[0], dia: parts[1] };
   }

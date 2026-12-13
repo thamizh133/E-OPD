@@ -179,7 +179,6 @@ export const ROLE_ALLOWED_PAGES: Record<Role, PageId[]> = {
     'Prescribed_Patients_Page',
     'Patient_Vitals_page',
     'Patient_Triage_page',
-    'Prescribed_Patients_Page',
     'E_Prescription_View',
     'Lab_Report_Print_Page',
     'Clinic_Profile_Page',

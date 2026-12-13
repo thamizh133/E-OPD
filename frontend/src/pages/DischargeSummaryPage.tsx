@@ -297,7 +297,7 @@ export const DischargeSummaryPage: React.FC = () => {
       genericBrandName: `${it.formType}. ${it.drugName}`,
       strength: it.strength || '—',
       route: it.formType === 'Injection' ? 'IV / IM' : it.formType === 'Ointment' ? 'Topical' : 'Oral',
-      frequencyTiming: `${it.dosage.morning}-${it.dosage.afternoon}-${it.dosage.evening}-${it.dosage.night} (${it.dietPreference})`,
+      frequencyTiming: `${it.dosage?.morning || '0'}-${it.dosage?.afternoon || '0'}-${it.dosage?.evening || '0'}-${it.dosage?.night || '0'} (${it.dietPreference || 'After food'})`,
       duration: `${it.durationDays} Days`,
       instructions: it.specialOrders || 'As directed',
     }));

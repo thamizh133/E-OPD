@@ -940,7 +940,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const existing = input.id ? state.dischargeSummaries.find((d) => d.id === input.id) : undefined;
     const summary: DischargeSummary = {
       ...input,
-      id: input.id || `DS-2026-${String(state.dischargeSummaries.length + 1).padStart(3, '0')}`,
+      id: input.id || `DS-2026-${Date.now().toString(36).toUpperCase().slice(-5)}`,
       createdAt: existing?.createdAt || new Date().toISOString(),
       createdByUsername: existing?.createdByUsername || loggedInUser?.username || '',
       createdByName: existing?.createdByName || loggedInUser?.name || '',
@@ -982,7 +982,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const existing = input.id ? state.clinicalNotes.find((n) => n.id === input.id) : undefined;
     const note: ClinicalNoteEntry = {
       ...input,
-      id: input.id || `CN-2026-${String(state.clinicalNotes.length + 1).padStart(4, '0')}`,
+      id: input.id || `CN-2026-${Date.now().toString(36).toUpperCase().slice(-5)}`,
       createdAt: existing?.createdAt || new Date().toISOString(),
       createdByUsername: existing?.createdByUsername || loggedInUser?.username || '',
       createdByName: existing?.createdByName || loggedInUser?.name || '',
