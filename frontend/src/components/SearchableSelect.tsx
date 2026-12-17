@@ -16,6 +16,12 @@ interface SearchableSelectProps {
   searchPlaceholder?: string;
   disabled?: boolean;
   required?: boolean;
+  allowCustom?: boolean;
+  customOptionLabel?: (query: string) => string;
+  onCustomSelect?: (customValue: string) => void;
+  customDisplayValue?: string;
+  fixedDropdown?: boolean;
+  compact?: boolean;
 }
 
 export const SearchableSelect: React.FC<SearchableSelectProps> = ({
@@ -26,9 +32,16 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
   searchPlaceholder = 'Search...',
   disabled = false,
   required = false,
+  allowCustom = false,
+  customOptionLabel = (q) => `+ Add "${q}" (Out of Inventory)`,
+  onCustomSelect,
+  customDisplayValue,
+  fixedDropdown = false,
+  compact = false,
 }) => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [fixedPos, setFixedPos] = useState<{ top: number; left: number; width: number } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -44,11 +57,15 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
 
   useEffect(() => {
     if (open) {
+      if (fixedDropdown && containerRef.current) {
+        const rect = containerRef.current.getBoundingClientRect();
+        setFixedPos({ top: rect.bottom + 4, left: rect.left, width: Math.max(rect.width, 260) });
+      }
       setTimeout(() => searchInputRef.current?.focus(), 0);
     } else {
       setQuery('');
     }
-  }, [open]);
+  }, [open, fixedDropdown]);
 
   const selected = options.find((o) => o.value === value);
   const q = query.trim().toLowerCase();
@@ -89,36 +106,53 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 8,
-          padding: '8px 10px',
+          height: compact ? 34 : undefined,
+          padding: compact ? '0 10px' : '8px 10px',
           borderRadius: 6,
           border: '1px solid var(--border-strong)',
           background: disabled ? 'var(--bg-muted)' : '#ffffff',
-          color: selected ? 'var(--text-primary)' : '#64748b',
-          fontSize: 13.5,
+          color: selected || customDisplayValue ? 'var(--text-primary)' : '#64748b',
+          fontSize: compact ? 13 : 13.5,
           textAlign: 'left',
+          boxSizing: 'border-box',
           cursor: disabled ? 'not-allowed' : 'pointer',
         }}
       >
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {selected ? selected.label : placeholder}
+          {selected ? selected.label : customDisplayValue || placeholder}
         </span>
         <span style={{ flexShrink: 0, color: '#64748b', fontSize: 12, lineHeight: 1 }}>▾</span>
       </button>
 
       {open && (
         <div
-          style={{
-            position: 'absolute',
-            top: 'calc(100% + 4px)',
-            left: 0,
-            right: 0,
-            zIndex: 60,
-            background: '#ffffff',
-            border: '1px solid var(--border-strong)',
-            borderRadius: 8,
-            boxShadow: '0 10px 25px rgba(15, 23, 42, 0.14)',
-            overflow: 'hidden',
-          }}
+          style={
+            fixedDropdown && fixedPos
+              ? {
+                  position: 'fixed',
+                  top: fixedPos.top,
+                  left: fixedPos.left,
+                  width: fixedPos.width,
+                  zIndex: 9999,
+                  background: '#ffffff',
+                  border: '1px solid var(--border-strong)',
+                  borderRadius: 8,
+                  boxShadow: '0 10px 25px rgba(15, 23, 42, 0.14)',
+                  overflow: 'hidden',
+                }
+              : {
+                  position: 'absolute',
+                  top: 'calc(100% + 4px)',
+                  left: 0,
+                  right: 0,
+                  zIndex: 60,
+                  background: '#ffffff',
+                  border: '1px solid var(--border-strong)',
+                  borderRadius: 8,
+                  boxShadow: '0 10px 25px rgba(15, 23, 42, 0.14)',
+                  overflow: 'hidden',
+                }
+          }
         >
           <div style={{ padding: 8, borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-muted)' }}>
             <div style={{ position: 'relative' }}>
@@ -139,6 +173,15 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Escape') setOpen(false);
+                  if (e.key === 'Enter' && allowCustom && query.trim()) {
+                    e.preventDefault();
+                    if (filtered.length === 1) {
+                      onChange(filtered[0].value);
+                    } else if (onCustomSelect) {
+                      onCustomSelect(query.trim());
+                    }
+                    setOpen(false);
+                  }
                 }}
                 placeholder={searchPlaceholder}
                 style={{
@@ -211,10 +254,35 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                 </button>
               );
             })}
-            {filtered.length === 0 && (
+            {filtered.length === 0 && !allowCustom && (
               <div style={{ padding: '10px 12px', fontSize: 12.5, color: 'var(--text-muted)', textAlign: 'center' }}>
                 No matching options found.
               </div>
+            )}
+            {allowCustom && query.trim() && (
+              <button
+                type="button"
+                onClick={() => {
+                  onCustomSelect?.(query.trim());
+                  setOpen(false);
+                }}
+                style={{
+                  width: '100%',
+                  textAlign: 'left',
+                  padding: '8px 10px',
+                  borderRadius: 6,
+                  border: 'none',
+                  borderTop: '1px solid var(--border-subtle)',
+                  marginTop: 4,
+                  background: '#eff6ff',
+                  color: '#1d4ed8',
+                  fontWeight: 700,
+                  fontSize: 12.5,
+                  cursor: 'pointer',
+                }}
+              >
+                {customOptionLabel(query.trim())}
+              </button>
             )}
           </div>
         </div>

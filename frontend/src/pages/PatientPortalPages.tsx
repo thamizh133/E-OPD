@@ -120,7 +120,7 @@ export const PatientLoginPage: React.FC = () => {
                 minLength={4}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="DDMMYYYY or your custom password"
+                placeholder="Patient@123 or your custom password"
               />
             </div>
 
@@ -157,7 +157,7 @@ export const PatientLoginPage: React.FC = () => {
             </div>
             <div className="req-note">Fields marked with <span className="req">*</span> are required.</div>
             <div className="note-box">
-              <strong>Note:</strong> Default User ID is your Phone Number and Password is your Date of Birth (DDMMYYYY, e.g. 12122004).
+              <strong>Note:</strong> Default User ID is your Phone Number and Default Password is <code>Patient@123</code>.
             </div>
           </form>
         ) : (

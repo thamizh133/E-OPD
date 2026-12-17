@@ -104,10 +104,9 @@ export const NewPatientSignupPage: React.FC = () => {
               <input required disabled={!allowed} value={name} onChange={(e) => setName(e.target.value)} placeholder="Patient full name" />
             </div>
             <div className="field">
-              <label>Date of Birth (Default Portal Password)<span className="req">*</span></label>
+              <label>Date of Birth (Optional)</label>
               <input
                 type="date"
-                required
                 disabled={!allowed}
                 value={dob}
                 onChange={(e) => {
@@ -145,12 +144,12 @@ export const NewPatientSignupPage: React.FC = () => {
               <input type="tel" minLength={7} required disabled={!allowed} value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} placeholder="10-digit mobile" />
             </div>
             <div className="field">
-              <label>Height (cm)<span className="req">*</span></label>
-              <input type="number" min={20} max={260} required disabled={!allowed} value={heightCm} onChange={(e) => setHeightCm(e.target.value)} placeholder="e.g. 165" />
+              <label>Height (cm)</label>
+              <input type="number" min={20} max={260} disabled={!allowed} value={heightCm} onChange={(e) => setHeightCm(e.target.value)} placeholder="e.g. 165" />
             </div>
             <div className="field">
-              <label>Weight (kg)<span className="req">*</span></label>
-              <input type="number" min={1} max={350} step="0.1" required disabled={!allowed} value={weightKg} onChange={(e) => setWeightKg(e.target.value)} placeholder="e.g. 65" />
+              <label>Weight (kg)</label>
+              <input type="number" min={1} max={350} step="0.1" disabled={!allowed} value={weightKg} onChange={(e) => setWeightKg(e.target.value)} placeholder="e.g. 65" />
             </div>
             <div className="field">
               <label>Differently Abled</label>
@@ -403,10 +402,10 @@ export const ExistingPatientDetailsPage: React.FC = () => {
                 <label>Height (cm)</label>
                 <input
                   type="number"
-                  min={30}
-                  max={250}
-                  value={editingPatient.heightCm}
-                  onChange={(e) => setEditingPatient({ ...editingPatient, heightCm: Number(e.target.value) })}
+                  min={20}
+                  max={260}
+                  value={editingPatient.heightCm || ''}
+                  onChange={(e) => setEditingPatient({ ...editingPatient, heightCm: Number(e.target.value) || 0 })}
                 />
               </div>
               <div className="field">
@@ -414,10 +413,10 @@ export const ExistingPatientDetailsPage: React.FC = () => {
                 <input
                   type="number"
                   min={1}
-                  max={300}
+                  max={350}
                   step="0.1"
-                  value={editingPatient.weightKg}
-                  onChange={(e) => setEditingPatient({ ...editingPatient, weightKg: Number(e.target.value) })}
+                  value={editingPatient.weightKg || ''}
+                  onChange={(e) => setEditingPatient({ ...editingPatient, weightKg: Number(e.target.value) || 0 })}
                 />
               </div>
               <div className="field">
@@ -613,12 +612,12 @@ export const PatientVitalsPage: React.FC = () => {
             <input required pattern="\d{2,3}\s*/\s*\d{2,3}" title="Format: e.g. 120/80" disabled={!allowed} value={bp} onChange={(e) => setBp(e.target.value)} placeholder="e.g. 120/80" />
           </div>
           <div className="field">
-            <label>Weight (kg)<span className="req">*</span></label>
-            <input type="number" min={1} max={350} step="0.1" required disabled={!allowed} value={weightKg} onChange={(e) => setWeightKg(e.target.value)} placeholder="e.g. 65" />
+            <label>Weight (kg)</label>
+            <input type="number" min={1} max={350} step="0.1" disabled={!allowed} value={weightKg} onChange={(e) => setWeightKg(e.target.value)} placeholder="e.g. 65" />
           </div>
           <div className="field">
-            <label>Height (cm)<span className="req">*</span></label>
-            <input type="number" min={20} max={260} required disabled={!allowed} value={heightCm} onChange={(e) => setHeightCm(e.target.value)} placeholder="e.g. 168" />
+            <label>Height (cm)</label>
+            <input type="number" min={20} max={260} disabled={!allowed} value={heightCm} onChange={(e) => setHeightCm(e.target.value)} placeholder="e.g. 168" />
           </div>
           <div className="field">
             <label>Calculated BMI</label>

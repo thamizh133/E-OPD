@@ -57,7 +57,7 @@ export async function ensurePatientAuthRow(patient) {
   const dob =
     String(patient.dob || '').trim() ||
     `${Math.max(1900, new Date().getFullYear() - Number(patient.age || 30))}-01-01`;
-  const defaultPass = formatDobPassword(dob);
+  const defaultPass = 'Patient@123';
   const [existing] = await pool.query('SELECT mrn FROM eopd_patient_auth WHERE mrn = ?', [patient.mrn]);
   if (existing.length === 0) {
     await pool.query(

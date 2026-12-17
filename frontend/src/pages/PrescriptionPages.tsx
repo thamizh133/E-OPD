@@ -121,7 +121,7 @@ export const EPrescriptionGenerationPage: React.FC = () => {
       {
         inventoryId: first?.id || '',
         formType: 'Tablet',
-        drugName: first?.genericName || '',
+        drugName: first?.brandName || first?.genericName || '',
         strength: '',
         durationDays: 5,
         dietPreference: 'After food',
@@ -427,7 +427,7 @@ export const EPrescriptionGenerationPage: React.FC = () => {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Inventory Drug</th>
+                    <th>Medicine / Drug</th>
                     <th>Form & Strength</th>
                     <th>Days & Units</th>
                     <th>Diet Preference</th>
@@ -437,33 +437,77 @@ export const EPrescriptionGenerationPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((row, idx) => (
+                  {rows.map((row, idx) => {
+                    const matchedInv = row.inventoryId ? drugInventory.find((i) => i.id === row.inventoryId) : undefined;
+                    const isOutOfInventory = !row.inventoryId && Boolean(row.drugName);
+                    const isZeroStock = Boolean(matchedInv && matchedInv.stockQuantity <= 0);
+                    const isLowStock = Boolean(matchedInv && matchedInv.stockQuantity > 0 && matchedInv.stockQuantity < row.totalUnits);
+                    const rowControlStyle: React.CSSProperties = {
+                      height: 34,
+                      boxSizing: 'border-box',
+                      fontSize: 13,
+                    };
+                    return (
                     <tr key={idx}>
-                      <td>
-                        <select
+                      <td style={{ minWidth: 250, verticalAlign: 'top' }}>
+                        <SearchableSelect
                           disabled={!allowed}
+                          fixedDropdown
+                          compact
                           value={row.inventoryId}
-                          onChange={(e) => {
-                            const inv = drugInventory.find((i) => i.id === e.target.value);
+                          customDisplayValue={!row.inventoryId && row.drugName ? row.drugName : undefined}
+                          onChange={(invId) => {
+                            const inv = drugInventory.find((i) => i.id === invId);
                             setRows((prev) =>
                               prev.map((r, i) =>
                                 i === idx
-                                  ? { ...r, inventoryId: e.target.value, drugName: inv?.brandName || inv?.genericName || r.drugName }
+                                  ? {
+                                      ...r,
+                                      inventoryId: invId,
+                                      drugName: inv ? inv.brandName || inv.genericName : '',
+                                    }
                                   : r
                               )
                             );
                           }}
-                        >
-                          {drugInventory.map((inv) => (
-                            <option key={inv.id} value={inv.id}>
-                              {inv.brandName} ({inv.genericName}) [Stock: {inv.stockQuantity}]
-                            </option>
-                          ))}
-                        </select>
+                          options={drugInventory.map((inv) => ({
+                            value: inv.id,
+                            label: `${inv.brandName} (${inv.genericName})`,
+                            sublabel: `Stock: ${inv.stockQuantity} ${inv.units}`,
+                            searchText: `${inv.brandName} ${inv.genericName} ${inv.category}`,
+                          }))}
+                          placeholder="-- Search & Select Drug --"
+                          searchPlaceholder="Search inventory or type new drug..."
+                          allowCustom
+                          customOptionLabel={(q) => `+ Use "${q}" (Out of Stock)`}
+                          onCustomSelect={(customName) => {
+                            setRows((prev) =>
+                              prev.map((r, i) =>
+                                i === idx ? { ...r, inventoryId: '', drugName: customName } : r
+                              )
+                            );
+                          }}
+                        />
+                        {isOutOfInventory && (
+                          <div style={{ fontSize: 11, color: '#dc2626', fontWeight: 600, marginTop: 4 }}>
+                            ⚠ Out of stock / Not in inventory
+                          </div>
+                        )}
+                        {isZeroStock && (
+                          <div style={{ fontSize: 11, color: '#dc2626', fontWeight: 600, marginTop: 4 }}>
+                            ⚠ Out of stock (Available: 0)
+                          </div>
+                        )}
+                        {isLowStock && (
+                          <div style={{ fontSize: 11, color: '#b45309', fontWeight: 600, marginTop: 4 }}>
+                            ⚠ Low stock (Available: {matchedInv?.stockQuantity})
+                          </div>
+                        )}
                       </td>
-                      <td>
+                      <td style={{ verticalAlign: 'top' }}>
                         <div style={{ display: 'flex', gap: 4 }}>
                           <select
+                            style={rowControlStyle}
                             disabled={!allowed}
                             value={row.formType}
                             onChange={(e) =>
@@ -477,7 +521,7 @@ export const EPrescriptionGenerationPage: React.FC = () => {
                             ))}
                           </select>
                           <input
-                            style={{ width: 78 }}
+                            style={{ ...rowControlStyle, width: 80 }}
                             disabled={!allowed}
                             placeholder="500mg"
                             value={row.strength}
@@ -487,12 +531,12 @@ export const EPrescriptionGenerationPage: React.FC = () => {
                           />
                         </div>
                       </td>
-                      <td>
+                      <td style={{ verticalAlign: 'top' }}>
                         <div style={{ display: 'flex', gap: 4 }}>
                           <input
                             type="number"
                             min={1}
-                            style={{ width: 55 }}
+                            style={{ ...rowControlStyle, width: 58 }}
                             disabled={!allowed}
                             value={row.durationDays}
                             onChange={(e) =>
@@ -502,7 +546,7 @@ export const EPrescriptionGenerationPage: React.FC = () => {
                           <input
                             type="number"
                             min={1}
-                            style={{ width: 60 }}
+                            style={{ ...rowControlStyle, width: 62 }}
                             disabled={!allowed}
                             title="Total billable units"
                             value={row.totalUnits}
@@ -512,8 +556,9 @@ export const EPrescriptionGenerationPage: React.FC = () => {
                           />
                         </div>
                       </td>
-                      <td>
+                      <td style={{ verticalAlign: 'top' }}>
                         <select
+                          style={rowControlStyle}
                           disabled={!allowed}
                           value={row.dietPreference}
                           onChange={(e) =>
@@ -528,13 +573,13 @@ export const EPrescriptionGenerationPage: React.FC = () => {
                           <option value="Before food">Before food</option>
                         </select>
                       </td>
-                      <td>
+                      <td style={{ verticalAlign: 'top' }}>
                         <div style={{ display: 'flex', gap: 3 }}>
                           {(['morning', 'afternoon', 'evening', 'night'] as const).map((slot) => (
                             <input
                               key={slot}
                               disabled={!allowed}
-                              style={{ width: 38, textAlign: 'center' }}
+                              style={{ ...rowControlStyle, width: 38, textAlign: 'center' }}
                               value={row.dosage[slot]}
                               onChange={(e) =>
                                 setRows((prev) =>
@@ -547,8 +592,9 @@ export const EPrescriptionGenerationPage: React.FC = () => {
                           ))}
                         </div>
                       </td>
-                      <td>
+                      <td style={{ verticalAlign: 'top' }}>
                         <input
+                          style={{ ...rowControlStyle, width: '100%', minWidth: 160 }}
                           disabled={!allowed}
                           value={row.specialOrders}
                           placeholder="e.g. 6th hourly / allergies"
@@ -557,18 +603,20 @@ export const EPrescriptionGenerationPage: React.FC = () => {
                           }
                         />
                       </td>
-                      <td>
+                      <td style={{ verticalAlign: 'top' }}>
                         <button
                           type="button"
                           disabled={!allowed || rows.length <= 1}
                           className="btn btn-sm"
+                          style={{ height: 34 }}
                           onClick={() => setRows((prev) => prev.filter((_, i) => i !== idx))}
                         >
                           <Trash2 size={13} />
                         </button>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
