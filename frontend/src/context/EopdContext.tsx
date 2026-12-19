@@ -3,7 +3,9 @@ import {
   AlertDialogue,
   BillLineItem,
   BillRecord,
+  ClinicalNoteEntry,
   ClinicRegistration,
+  DischargeSummary,
   EPrescription,
   InventoryItem,
   LabReport,
@@ -32,12 +34,16 @@ interface PersistedState {
   labReports: LabReport[];
   bills: BillRecord[];
   alerts: AlertDialogue[];
+  dischargeSummaries: DischargeSummary[];
+  clinicalNotes: ClinicalNoteEntry[];
 }
 
 export interface SessionUser {
   role: Role;
   name: string;
   username: string;
+  phoneNumber?: string;
+  staffId?: string;
   userSub?: string;
   patientMrn?: string;
 }
@@ -61,6 +67,8 @@ function loadInitialState(): PersistedState {
     labReports: [],
     bills: [],
     alerts: [],
+    dischargeSummaries: [],
+    clinicalNotes: [],
   };
 }
 
@@ -74,6 +82,7 @@ interface EopdContextValue extends PersistedState {
   selectedVisitId: string;
   selectedPrescriptionId: string;
   selectedLabReportId: string;
+  previousPage: PageId | null;
   globalSearch: string;
   setGlobalSearch: (q: string) => void;
   setSelectedPatientMrn: (mrn: string) => void;
@@ -89,13 +98,21 @@ interface EopdContextValue extends PersistedState {
   saveClinic: (clinic: ClinicRegistration) => void;
   approveClinic: () => void;
   upsertStaff: (member: StaffMember) => void;
+  deleteStaffMember: (id: string) => void;
   provisionStaff: (member: StaffMember, username: string, password: string) => Promise<void>;
   verifyAndCreateCredentials: (staffId: string, username: string, password?: string) => void;
   signStaffConsent: (staffId: string) => void;
   registerPatient: (patient: Omit<Patient, 'mrn' | 'createdAt'>) => Patient;
   updatePatient: (patient: Patient) => void;
   createOrUpdateVisit: (visit: Omit<VisitEntry, 'id' | 'createdAt'> & { id?: string }) => VisitEntry;
-  updateVisitStage: (visitId: string, stage: VisitStage, triagePriority?: VisitEntry['triagePriority'], triageCriteria?: string) => void;
+  updateVisitStage: (
+    visitId: string,
+    stage: VisitStage,
+    triagePriority?: VisitEntry['triagePriority'],
+    triageCriteria?: string,
+    assignedDoctorId?: string,
+    attended?: boolean
+  ) => void;
   savePrescription: (rx: Omit<EPrescription, 'id' | 'createdAt'> & { id?: string }) => EPrescription;
   deletePrescription: (id: string) => void;
   upsertInventoryItem: (item: InventoryItem) => void;
@@ -111,10 +128,15 @@ interface EopdContextValue extends PersistedState {
     paymentMode: 'Cash' | 'UPI',
     prescriptionId?: string,
     patientMrn?: string,
-    patientName?: string
+    patientName?: string,
+    declinedLabTests?: string[]
   ) => BillRecord;
   acknowledgeAlert: (id: string) => void;
   addAlert: (alert: Omit<AlertDialogue, 'id' | 'timestamp' | 'acknowledged'>) => void;
+  saveDischargeSummary: (summary: Omit<DischargeSummary, 'id' | 'createdAt'> & { id?: string }) => DischargeSummary;
+  deleteDischargeSummary: (id: string) => void;
+  saveClinicalNote: (note: Omit<ClinicalNoteEntry, 'id' | 'createdAt'> & { id?: string }) => ClinicalNoteEntry;
+  deleteClinicalNote: (id: string) => void;
   resetDemoData: () => void;
 }
 
@@ -130,6 +152,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [selectedVisitId, setSelectedVisitId] = useState<string>('');
   const [selectedPrescriptionId, setSelectedPrescriptionId] = useState<string>('');
   const [selectedLabReportId, setSelectedLabReportId] = useState<string>('');
+  const [previousPage, setPreviousPage] = useState<PageId | null>(null);
   const [globalSearch, setGlobalSearch] = useState('');
   const [apiError, setApiError] = useState<string | null>(null);
 
@@ -156,11 +179,11 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
         labReports: data.labReports,
         bills: data.bills,
         alerts: data.alerts,
+        dischargeSummaries: data.dischargeSummaries || [],
+        clinicalNotes: data.clinicalNotes || [],
       }));
       setSelectedPatientMrn((cur) => cur || data.patients[0]?.mrn || '');
       setSelectedVisitId((cur) => cur || data.visits[0]?.id || '');
-      setSelectedPrescriptionId((cur) => cur || data.prescriptions[0]?.id || '');
-      setSelectedLabReportId((cur) => cur || data.labReports[0]?.id || '');
     } catch {
       // Backend unreachable; keep current state
     }
@@ -170,6 +193,11 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let active = true;
     void (async () => {
       try {
+        const hasTabSession =
+          typeof window !== 'undefined' && window.sessionStorage.getItem('eopd_tab_authed') === '1';
+        if (!hasTabSession) {
+          throw new Error('No active authenticated tab session');
+        }
         const me = await eopdDb.auth.me();
         if (!active) return;
         setLoggedInUser(me.user);
@@ -184,6 +212,21 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!active) return;
         setLoggedInUser(null);
         setJwtMeta(null);
+        const isPatientPath =
+          typeof window !== 'undefined' && window.location.pathname.startsWith('/patient/');
+        const loginPage: PageId = isPatientPath ? 'Patient_Login_Page' : 'Signup_Login';
+        const loginRoute = PAGE_ROUTES[loginPage];
+        if (
+          typeof window !== 'undefined' &&
+          window.location.pathname !== loginRoute &&
+          window.location.pathname !== '/'
+        ) {
+          window.history.replaceState(null, '', loginRoute);
+        }
+        setState((prev) => ({
+          ...prev,
+          currentPage: loginPage,
+        }));
       } finally {
         if (active) setAuthChecking(false);
       }
@@ -215,11 +258,19 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (typeof window !== 'undefined' && window.location.pathname !== targetPath) {
       window.history.pushState(null, '', targetPath);
     }
-    setState((prev) => ({ ...prev, currentPage: page }));
+    setState((prev) => {
+      if (prev.currentPage !== page) {
+        setPreviousPage(prev.currentPage);
+      }
+      return { ...prev, currentPage: page };
+    });
   };
 
   const loginWithJwt = async (username: string, password: string) => {
     const res = await eopdDb.auth.login(username, password);
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.setItem('eopd_tab_authed', '1');
+    }
     setLoggedInUser(res.user);
     setJwtMeta(res.jwt);
     const nextPage = ROLE_META[res.user.role].defaultPage;
@@ -237,6 +288,9 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const loginPatientWithJwt = async (userId: string, password: string) => {
     const res = await eopdDb.patientAuth.login(userId, password);
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.setItem('eopd_tab_authed', '1');
+    }
     setLoggedInUser(res.user);
     setJwtMeta(res.jwt);
     const nextPage: PageId = 'Patient_Portal_Page';
@@ -268,6 +322,9 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logoutUser = () => {
     const wasPatient = loggedInUser?.role === 'PATIENT';
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.removeItem('eopd_tab_authed');
+    }
     void eopdDb.auth.logout().catch(() => {});
     setLoggedInUser(null);
     setJwtMeta(null);
@@ -334,6 +391,17 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setState((prev) => ({ ...prev, staff: res.staff }));
   };
 
+  const deleteStaffMember = (id: string) => {
+    setState((prev) => ({
+      ...prev,
+      staff: prev.staff.filter((s) => s.id !== id),
+    }));
+    void eopdDb
+      .deleteStaff(id)
+      .then((res) => setState((prev) => ({ ...prev, staff: res.staff })))
+      .catch((err) => handleDbError('Delete user failed', err));
+  };
+
   const verifyAndCreateCredentials = (staffId: string, username: string, password?: string) => {
     const existing = state.staff.find((s) => s.id === staffId);
     if (!existing) return;
@@ -375,6 +443,12 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ...input,
       mrn,
       createdAt: new Date().toISOString(),
+      createdByUsername: loggedInUser?.username || '',
+      createdByName: loggedInUser?.name || '',
+      createdByRole: loggedInUser?.role || state.currentRole,
+      updatedByUsername: loggedInUser?.username || '',
+      updatedByName: loggedInUser?.name || '',
+      updatedByRole: loggedInUser?.role || state.currentRole,
     };
     setState((prev) => ({
       ...prev,
@@ -389,12 +463,21 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const updatePatient = (patient: Patient) => {
+    const updatedPatient: Patient = {
+      ...patient,
+      createdByUsername: patient.createdByUsername || loggedInUser?.username || '',
+      createdByName: patient.createdByName || loggedInUser?.name || '',
+      createdByRole: patient.createdByRole || loggedInUser?.role || state.currentRole,
+      updatedByUsername: loggedInUser?.username || '',
+      updatedByName: loggedInUser?.name || '',
+      updatedByRole: loggedInUser?.role || state.currentRole,
+    };
     setState((prev) => ({
       ...prev,
-      patients: prev.patients.map((p) => (p.mrn === patient.mrn ? patient : p)),
+      patients: prev.patients.map((p) => (p.mrn === updatedPatient.mrn ? updatedPatient : p)),
     }));
     void eopdDb
-      .upsertPatient(patient)
+      .upsertPatient(updatedPatient)
       .then((res) => setState((prev) => ({ ...prev, patients: res.patients })))
       .catch((err) => handleDbError('Update patient failed', err));
   };
@@ -406,10 +489,17 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
       visitInput.pr > 110 ||
       Number(visitInput.bp.split('/')[0] || 0) >= 145;
 
+    const existing = visitInput.id ? state.visits.find((v) => v.id === visitInput.id) : undefined;
     const visit: VisitEntry = {
       ...visitInput,
       id: visitInput.id || `VIS-${100 + state.visits.length + 1}`,
-      createdAt: new Date().toISOString(),
+      createdAt: existing?.createdAt || new Date().toISOString(),
+      createdByUsername: existing?.createdByUsername || loggedInUser?.username || '',
+      createdByName: existing?.createdByName || loggedInUser?.name || '',
+      createdByRole: existing?.createdByRole || loggedInUser?.role || state.currentRole,
+      updatedByUsername: loggedInUser?.username || '',
+      updatedByName: loggedInUser?.name || '',
+      updatedByRole: loggedInUser?.role || state.currentRole,
     };
 
     setState((prev) => {
@@ -468,15 +558,37 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
     visitId: string,
     stage: VisitStage,
     triagePriority?: VisitEntry['triagePriority'],
-    triageCriteria?: string
+    triageCriteria?: string,
+    assignedDoctorId?: string,
+    attended?: boolean
   ) => {
     const existing = state.visits.find((v) => v.id === visitId);
     if (!existing) return;
+    const reassignedDoctor = Boolean(assignedDoctorId && assignedDoctorId !== existing.assignedDoctorId);
+    const markAttended = !reassignedDoctor && (attended === true || stage === 'Doctor_Visit');
+    const nowIso = new Date().toISOString();
+    const docStaff = state.staff.find((s) => s.id === (assignedDoctorId ?? existing.assignedDoctorId));
     const updated: VisitEntry = {
       ...existing,
       stage,
       triagePriority: triagePriority ?? existing.triagePriority,
       triageCriteria: triageCriteria ?? existing.triageCriteria,
+      assignedDoctorId: assignedDoctorId ?? existing.assignedDoctorId,
+      attended: reassignedDoctor ? false : markAttended ? true : existing.attended,
+      attendedAt: reassignedDoctor ? undefined : markAttended ? existing.attendedAt || nowIso : existing.attendedAt,
+      attendedByDoctorId: reassignedDoctor
+        ? undefined
+        : markAttended
+          ? existing.attendedByDoctorId || docStaff?.id || existing.assignedDoctorId
+          : existing.attendedByDoctorId,
+      attendedByDoctorName: reassignedDoctor
+        ? undefined
+        : markAttended
+          ? existing.attendedByDoctorName || docStaff?.name || loggedInUser?.name || ''
+          : existing.attendedByDoctorName,
+      updatedByUsername: loggedInUser?.username || existing.updatedByUsername || '',
+      updatedByName: loggedInUser?.name || existing.updatedByName || '',
+      updatedByRole: loggedInUser?.role || existing.updatedByRole || state.currentRole,
     };
     const escalatedToUrgent = triagePriority === 'Urgent' && existing.triagePriority !== 'Urgent';
     setState((prev) => {
@@ -529,10 +641,17 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const savePrescription = (rxInput: Omit<EPrescription, 'id' | 'createdAt'> & { id?: string }): EPrescription => {
+    const existingRx = rxInput.id ? state.prescriptions.find((p) => p.id === rxInput.id) : undefined;
     const rx: EPrescription = {
       ...rxInput,
       id: rxInput.id || `RX-2026-${String(state.prescriptions.length + 1).padStart(3, '0')}`,
-      createdAt: new Date().toISOString(),
+      createdAt: existingRx?.createdAt || new Date().toISOString(),
+      createdByUsername: existingRx?.createdByUsername || loggedInUser?.username || '',
+      createdByName: existingRx?.createdByName || loggedInUser?.name || '',
+      createdByRole: existingRx?.createdByRole || loggedInUser?.role || state.currentRole,
+      updatedByUsername: loggedInUser?.username || '',
+      updatedByName: loggedInUser?.name || '',
+      updatedByRole: loggedInUser?.role || state.currentRole,
     };
 
     setState((prev) => {
@@ -815,6 +934,90 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
       .catch((err) => handleDbError('Save lab report failed', err));
   };
 
+  const saveDischargeSummary = (
+    input: Omit<DischargeSummary, 'id' | 'createdAt'> & { id?: string }
+  ): DischargeSummary => {
+    const existing = input.id ? state.dischargeSummaries.find((d) => d.id === input.id) : undefined;
+    const summary: DischargeSummary = {
+      ...input,
+      id: input.id || `DS-2026-${Date.now().toString(36).toUpperCase().slice(-5)}`,
+      createdAt: existing?.createdAt || new Date().toISOString(),
+      createdByUsername: existing?.createdByUsername || loggedInUser?.username || '',
+      createdByName: existing?.createdByName || loggedInUser?.name || '',
+      createdByRole: existing?.createdByRole || loggedInUser?.role || state.currentRole,
+      updatedByUsername: loggedInUser?.username || '',
+      updatedByName: loggedInUser?.name || '',
+      updatedByRole: loggedInUser?.role || state.currentRole,
+    };
+    setState((prev) => {
+      const exists = prev.dischargeSummaries.some((d) => d.id === summary.id);
+      return {
+        ...prev,
+        dischargeSummaries: exists
+          ? prev.dischargeSummaries.map((d) => (d.id === summary.id ? summary : d))
+          : [summary, ...prev.dischargeSummaries],
+      };
+    });
+    void eopdDb
+      .upsertDischargeSummary(summary)
+      .then((res) => setState((prev) => ({ ...prev, dischargeSummaries: res.dischargeSummaries })))
+      .catch((err) => handleDbError('Save discharge summary failed', err));
+    return summary;
+  };
+
+  const deleteDischargeSummary = (id: string) => {
+    setState((prev) => ({
+      ...prev,
+      dischargeSummaries: prev.dischargeSummaries.filter((d) => d.id !== id),
+    }));
+    void eopdDb
+      .deleteDischargeSummary(id)
+      .then((res) => setState((prev) => ({ ...prev, dischargeSummaries: res.dischargeSummaries })))
+      .catch((err) => handleDbError('Delete discharge summary failed', err));
+  };
+
+  const saveClinicalNote = (
+    input: Omit<ClinicalNoteEntry, 'id' | 'createdAt'> & { id?: string }
+  ): ClinicalNoteEntry => {
+    const existing = input.id ? state.clinicalNotes.find((n) => n.id === input.id) : undefined;
+    const note: ClinicalNoteEntry = {
+      ...input,
+      id: input.id || `CN-2026-${Date.now().toString(36).toUpperCase().slice(-5)}`,
+      createdAt: existing?.createdAt || new Date().toISOString(),
+      createdByUsername: existing?.createdByUsername || loggedInUser?.username || '',
+      createdByName: existing?.createdByName || loggedInUser?.name || '',
+      createdByRole: existing?.createdByRole || loggedInUser?.role || state.currentRole,
+      updatedByUsername: loggedInUser?.username || '',
+      updatedByName: loggedInUser?.name || '',
+      updatedByRole: loggedInUser?.role || state.currentRole,
+    };
+    setState((prev) => {
+      const exists = prev.clinicalNotes.some((n) => n.id === note.id);
+      return {
+        ...prev,
+        clinicalNotes: exists
+          ? prev.clinicalNotes.map((n) => (n.id === note.id ? note : n))
+          : [note, ...prev.clinicalNotes],
+      };
+    });
+    void eopdDb
+      .upsertClinicalNote(note)
+      .then((res) => setState((prev) => ({ ...prev, clinicalNotes: res.clinicalNotes })))
+      .catch((err) => handleDbError('Save clinical note failed', err));
+    return note;
+  };
+
+  const deleteClinicalNote = (id: string) => {
+    setState((prev) => ({
+      ...prev,
+      clinicalNotes: prev.clinicalNotes.filter((n) => n.id !== id),
+    }));
+    void eopdDb
+      .deleteClinicalNote(id)
+      .then((res) => setState((prev) => ({ ...prev, clinicalNotes: res.clinicalNotes })))
+      .catch((err) => handleDbError('Delete clinical note failed', err));
+  };
+
   const finalizeBill = (
     billType: 'E-Prescription' | 'Proprietary',
     items: BillLineItem[],
@@ -822,7 +1025,8 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
     paymentMode: 'Cash' | 'UPI',
     prescriptionId?: string,
     patientMrn?: string,
-    patientName?: string
+    patientName?: string,
+    declinedLabTests?: string[]
   ): BillRecord => {
     const itemsSum = items.reduce((acc, it) => acc + it.amount, 0);
     const bill: BillRecord = {
@@ -835,6 +1039,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
       previousBalance,
       totalAmount: Number((itemsSum + previousBalance).toFixed(2)),
       paymentMode,
+      declinedLabTests: declinedLabTests && declinedLabTests.length > 0 ? declinedLabTests : undefined,
       createdAt: new Date().toISOString(),
     };
 
@@ -860,6 +1065,29 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { ...inv, stockQuantity: nextStock };
       });
 
+      const linkedRx = prescriptionId ? prev.prescriptions.find((p) => p.id === prescriptionId) : undefined;
+      const hasPendingLabs = Boolean(
+        linkedRx &&
+          linkedRx.labTestsRequested.length > 0 &&
+          prev.labReports.some(
+            (r) =>
+              r.prescriptionId === linkedRx.id &&
+              (r.status === 'Requested' || r.status === 'Sample_Collected')
+          )
+      );
+      if (hasPendingLabs && linkedRx) {
+        newAlerts.unshift({
+          id: `ALT-LABPAID-${Date.now()}`,
+          type: 'Alert',
+          title: `Lab Fee Paid — ${patientName || linkedRx.patientMrn}`,
+          message: `Bill ${bill.saleId} paid (${paymentMode}). Lab tests (${linkedRx.labTestsRequested.join(', ')}) are now unlocked for sample collection.`,
+          roleColor: 'LAB_TECH',
+          pageLink: 'Lab_Report_Entry_Page',
+          timestamp: new Date().toISOString(),
+          acknowledged: false,
+        });
+      }
+
       return {
         ...prev,
         bills: [bill, ...prev.bills],
@@ -867,8 +1095,9 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
         alerts: [...newAlerts, ...prev.alerts],
         visits: prescriptionId
           ? prev.visits.map((v) => {
-              const rx = prev.prescriptions.find((p) => p.id === prescriptionId);
-              return rx && v.id === rx.visitId ? { ...v, stage: 'Completed' } : v;
+              return linkedRx && v.id === linkedRx.visitId
+                ? { ...v, stage: hasPendingLabs ? 'Lab_Requested' : 'Completed' }
+                : v;
             })
           : prev.visits,
       };
@@ -891,9 +1120,31 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (prescriptionId) {
           const rx = state.prescriptions.find((p) => p.id === prescriptionId);
           const v = rx ? state.visits.find((vis) => vis.id === rx.visitId) : undefined;
+          const hasPendingLabs = Boolean(
+            rx &&
+              rx.labTestsRequested.length > 0 &&
+              state.labReports.some(
+                (r) =>
+                  r.prescriptionId === rx.id &&
+                  (r.status === 'Requested' || r.status === 'Sample_Collected')
+              )
+          );
           if (v) {
-            const vRes = await eopdDb.upsertVisit({ ...v, stage: 'Completed' });
+            const vRes = await eopdDb.upsertVisit({ ...v, stage: hasPendingLabs ? 'Lab_Requested' : 'Completed' });
             setState((prev) => ({ ...prev, visits: vRes.visits }));
+          }
+          if (hasPendingLabs && rx) {
+            const alRes = await eopdDb.addAlert({
+              id: `ALT-LABPAID-${Date.now()}`,
+              type: 'Alert',
+              title: `Lab Fee Paid — ${patientName || rx.patientMrn}`,
+              message: `Bill ${bill.saleId} paid (${paymentMode}). Lab tests (${rx.labTestsRequested.join(', ')}) are now unlocked for sample collection.`,
+              roleColor: 'LAB_TECH',
+              pageLink: 'Lab_Report_Entry_Page',
+              timestamp: new Date().toISOString(),
+              acknowledged: false,
+            });
+            setState((prev) => ({ ...prev, alerts: alRes.alerts }));
           }
         }
       } catch (err) {
@@ -949,6 +1200,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
         selectedVisitId,
         selectedPrescriptionId,
         selectedLabReportId,
+        previousPage,
         globalSearch,
         setGlobalSearch,
         setSelectedPatientMrn,
@@ -964,6 +1216,7 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
         saveClinic,
         approveClinic,
         upsertStaff,
+        deleteStaffMember,
         provisionStaff,
         verifyAndCreateCredentials,
         signStaffConsent,
@@ -982,6 +1235,10 @@ export const EopdProvider: React.FC<{ children: React.ReactNode }> = ({ children
         finalizeBill,
         acknowledgeAlert,
         addAlert,
+        saveDischargeSummary,
+        deleteDischargeSummary,
+        saveClinicalNote,
+        deleteClinicalNote,
         resetDemoData,
       }}
     >

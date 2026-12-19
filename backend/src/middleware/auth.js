@@ -1,8 +1,8 @@
 import { jwtVerify } from 'jose';
 import { pool } from '../config/db.js';
-import { DEV_JWT_ISSUER, PATIENT_JWT_SECRET } from '../config/env.js';
+import { DEV_JWT_ISSUER, JWT_SECRET_KEY } from '../config/env.js';
 import { hasAccess } from '../config/rbac.js';
-import { setAuthCookies, tryRefreshToken, verifyJwtAndResolve } from '../services/authService.js';
+import { verifyJwtAndResolve } from '../services/authService.js';
 
 export function auditAndLogMiddleware(req, res, next) {
   const start = Date.now();
@@ -17,19 +17,35 @@ export function auditAndLogMiddleware(req, res, next) {
       const entityId = String(
         req.auditEntityId || req.body?.mrn || req.body?.saleId || req.body?.id || req.body?.staff?.id || req.params?.id || '-'
       );
-      void pool
-        .query(
-          'INSERT INTO eopd_audit_logs (actor_username, actor_role, action, entity_type, entity_id, ip_address) VALUES (?, ?, ?, ?, ?, ?)',
-          [
-            String(actor.username || 'unknown').slice(0, 128),
-            String(actor.role || 'UNKNOWN').slice(0, 32),
-            String(req.auditAction || req.method).slice(0, 64),
-            req.originalUrl.split('?')[0].slice(0, 64),
-            entityId.slice(0, 128),
-            String(req.ip || '').slice(0, 64),
-          ]
-        )
-        .catch(() => {});
+      if (actor.role === 'DEV_ADMIN') {
+        void pool
+          .query(
+            'INSERT INTO eopd_dev_audit_logs (actor_username, action, entity_type, entity_id, details, ip_address) VALUES (?, ?, ?, ?, ?, ?)',
+            [
+              String(actor.username || 'devadmin').slice(0, 128),
+              String(req.auditAction || req.method).slice(0, 64),
+              req.originalUrl.split('?')[0].slice(0, 64),
+              entityId.slice(0, 128),
+              String(req.auditDetails || '').slice(0, 255),
+              String(req.ip || '').slice(0, 64),
+            ]
+          )
+          .catch(() => {});
+      } else {
+        void pool
+          .query(
+            'INSERT INTO eopd_audit_logs (actor_username, actor_role, action, entity_type, entity_id, ip_address) VALUES (?, ?, ?, ?, ?, ?)',
+            [
+              String(actor.username || 'unknown').slice(0, 128),
+              String(actor.role || 'UNKNOWN').slice(0, 32),
+              String(req.auditAction || req.method).slice(0, 64),
+              req.originalUrl.split('?')[0].slice(0, 64),
+              entityId.slice(0, 128),
+              String(req.ip || '').slice(0, 64),
+            ]
+          )
+          .catch(() => {});
+      }
     }
   });
   next();
@@ -38,36 +54,14 @@ export function auditAndLogMiddleware(req, res, next) {
 export async function requireAuth(req, res, next) {
   try {
     const authHeader = req.headers.authorization || '';
-    let token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : req.cookies?.eopd_jwt;
-
-    if (!token && req.cookies?.eopd_refresh) {
-      const refreshed = await tryRefreshToken(req.cookies.eopd_refresh);
-      if (refreshed) {
-        token = refreshed.access_token;
-        setAuthCookies(res, refreshed.access_token, refreshed.refresh_token || req.cookies.eopd_refresh, refreshed.expires_in || 3600);
-      }
-    }
-
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : req.cookies?.eopd_jwt;
     if (!token) {
-      return res.status(401).json({ error: 'Authentication required (missing RS256 JWT)' });
+      return res.status(401).json({ error: 'Authentication required' });
     }
-
     req.auth = await verifyJwtAndResolve(token);
     return next();
   } catch (err) {
-    if (req.cookies?.eopd_refresh) {
-      try {
-        const refreshed = await tryRefreshToken(req.cookies.eopd_refresh);
-        if (refreshed) {
-          setAuthCookies(res, refreshed.access_token, refreshed.refresh_token || req.cookies.eopd_refresh, refreshed.expires_in || 3600);
-          req.auth = await verifyJwtAndResolve(refreshed.access_token);
-          return next();
-        }
-      } catch {
-        // fall through to 401
-      }
-    }
-    return res.status(401).json({ error: `Invalid or expired JWT: ${err instanceof Error ? err.message : String(err)}` });
+    return res.status(401).json({ error: `Invalid or expired session: ${err instanceof Error ? err.message : String(err)}` });
   }
 }
 
@@ -87,7 +81,7 @@ export async function requireDevAuth(req, res, next) {
     if (!token) {
       return res.status(401).json({ error: 'Developer authentication required' });
     }
-    const { payload } = await jwtVerify(token, PATIENT_JWT_SECRET, {
+    const { payload } = await jwtVerify(token, JWT_SECRET_KEY, {
       issuer: DEV_JWT_ISSUER,
       clockTolerance: 60,
     });

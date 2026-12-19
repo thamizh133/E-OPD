@@ -17,12 +17,15 @@ export type PageId =
   | 'Existing_Patient_Details_page'
   | 'Patient_Vitals_page'
   | 'Patient_Triage_page'
+  | 'Prescribed_Patients_Page'
   | 'Pharmacist_Signup_page'
   | 'Lab_Technician_Signup_page'
   | 'Doctor_Profile_Page'
   | 'Nurse_Profile_Page'
   | 'Lab_Technician_Profile_Page'
   | 'Pharmacist_Profile_Page'
+  | 'Admin_Signup_page'
+  | 'Admin_Profile_Page'
   | 'E_Prescription_Generation'
   | 'E_Prescription_View'
   | 'Billing_Page'
@@ -34,7 +37,9 @@ export type PageId =
   | 'Patient_Records_Page'
   | 'Patient_Reports_Page'
   | 'Patient_Bills_Page'
-  | 'Activity_Log_Page';
+  | 'Activity_Log_Page'
+  | 'Discharge_Summary_Page'
+  | 'Clinical_Notes_Page';
 
 export interface ClinicRegistration {
   id: string;
@@ -67,7 +72,7 @@ export interface ClinicRegistration {
 
 export interface StaffMember {
   id: string;
-  role: Exclude<Role, 'ADMIN' | 'PATIENT'>;
+  role: Exclude<Role, 'PATIENT'>;
   name: string;
   dob?: string;
   age: number;
@@ -76,6 +81,7 @@ export interface StaffMember {
   degreeCertificateName: string;
   degreeCertificateUrl?: string;
   phoneNumber: string;
+  email?: string;
   // Doctor-specific attributes
   registrationNumber?: string;
   clinicTimings?: string;
@@ -114,6 +120,12 @@ export interface Patient {
   allergies: string;
   diseaseHistory: DiseaseHistoryEntry[];
   createdAt: string;
+  createdByUsername?: string;
+  createdByName?: string;
+  createdByRole?: Role;
+  updatedByUsername?: string;
+  updatedByName?: string;
+  updatedByRole?: Role;
 }
 
 export type VisitStage =
@@ -141,7 +153,17 @@ export interface VisitEntry {
   triageCriteria: string;
   stage: VisitStage;
   assignedDoctorId: string;
+  attended?: boolean;
+  attendedAt?: string;
+  attendedByDoctorId?: string;
+  attendedByDoctorName?: string;
   createdAt: string;
+  createdByUsername?: string;
+  createdByName?: string;
+  createdByRole?: Role;
+  updatedByUsername?: string;
+  updatedByName?: string;
+  updatedByRole?: Role;
 }
 
 export type InventoryCategory = string;
@@ -202,6 +224,12 @@ export interface EPrescription {
   advice: string;
   followUpDate: string;
   createdAt: string;
+  createdByUsername?: string;
+  createdByName?: string;
+  createdByRole?: Role;
+  updatedByUsername?: string;
+  updatedByName?: string;
+  updatedByRole?: Role;
 }
 
 export interface LabTestParameter {
@@ -247,7 +275,11 @@ export interface LabReport {
   interpretations: string;
   mltName: string;
   doctorName: string;
-  status: 'Requested' | 'Sample_Collected' | 'Reported' | 'Printed';
+  status: 'Requested' | 'Sample_Collected' | 'Reported' | 'Completed' | 'Printed';
+  createdByUsername?: string;
+  createdByName?: string;
+  updatedByUsername?: string;
+  updatedByName?: string;
 }
 
 export interface BillLineItem {
@@ -282,6 +314,7 @@ export interface BillRecord {
   previousBalance: number;
   totalAmount: number;
   paymentMode: 'Cash' | 'UPI';
+  declinedLabTests?: string[];
   createdAt: string;
 }
 
@@ -291,6 +324,9 @@ export interface AlertDialogue {
   title: string;
   message: string;
   roleColor: Role;
+  targetStaffId?: string;
+  targetUsername?: string;
+  targetName?: string;
   pageLink?: PageId;
   timestamp: string;
   acknowledged: boolean;
@@ -305,4 +341,200 @@ export interface AuditLogEntry {
   entity_id: string;
   ip_address: string;
   created_at: string;
+}
+
+export type DischargeTemplateId =
+  | 'NABH_6TH_ED'
+  | 'STANDARD_PLAIN'
+  | 'SURGICAL_POSTOP'
+  | 'MATERNITY_NEONATAL'
+  | 'DAYCARE_SHORT_STAY'
+  | 'EMERGENCY_ICU';
+
+export type DischargeType =
+  | 'Routine / Planned'
+  | 'LAMA / DAMA'
+  | 'Referred / Transferred'
+  | 'Death Summary';
+
+export interface DischargeVitals {
+  tempF: string;
+  pulse: string;
+  bp: string;
+  rr: string;
+  spo2: string;
+  oxygenSupport?: string;
+  painScore?: string;
+}
+
+export interface DischargeInvestigationRow {
+  date: string;
+  modality: string;
+  keyFindings: string;
+  remarks: string;
+}
+
+export interface DischargeMedicationRow {
+  genericBrandName: string;
+  strength: string;
+  route: string;
+  frequencyTiming: string;
+  duration: string;
+  instructions: string;
+}
+
+export interface DischargeSurgicalDetails {
+  surgeryDateTime: string;
+  anatomicalSite: string;
+  surgeonName: string;
+  anesthetistName: string;
+  anesthesiaType: string;
+  intraOpFindings: string;
+  implantName: string;
+  implantSerialNo: string;
+  histopathologySent: string;
+}
+
+export interface DischargeMaternityDetails {
+  obstetricHistory: string;
+  gestationWeeks: string;
+  deliveryMode: string;
+  deliveryIndication: string;
+  deliveryDateTime: string;
+  placentaStatus: string;
+  perinealTear: string;
+  babySex: string;
+  birthWeightKg: string;
+  apgar1Min: string;
+  apgar5Min: string;
+  resuscitationRequired: string;
+  breastfeedingInitiatedHours: string;
+  congenitalAnomalies: string;
+}
+
+export interface DischargeDaycareDetails {
+  unitType: string;
+  timeIn: string;
+  timeOut: string;
+  sessionSpecifics: string;
+  postProcedureRecovery: string;
+}
+
+export interface DischargeEmergencyIcuDetails {
+  arrivalMode: string;
+  triageCategory: string;
+  gcsScore: string;
+  stabilizationMeasures: string;
+  systemWiseCourse: string;
+}
+
+export interface DischargeSummary {
+  id: string;
+  templateId: DischargeTemplateId;
+  patientMrn: string;
+  visitId?: string;
+  prescriptionId?: string;
+  docControlNo: string;
+  ipdNo: string;
+  abhaNumber: string;
+  bloodGroup: string;
+  wardBedNo: string;
+  mlcStatus: 'Non-MLC' | 'MLC';
+  mlcNo: string;
+  payerTpa: string;
+  preAuthPolicyId: string;
+  admissionDateTime: string;
+  dischargeDateTime: string;
+  dischargeType: DischargeType;
+  treatingDoctorId: string;
+  treatingDoctorName: string;
+  treatingDoctorRegNo: string;
+  department: string;
+  allergiesStatus: 'NKDA' | 'Yes';
+  allergiesDetails: string;
+  provisionalDiagnosis: string;
+  finalDiagnosis: string;
+  icd10Code: string;
+  presentingComplaints: string;
+  pastHistory: string;
+  admissionExamFindings: string;
+  admissionVitals: DischargeVitals;
+  investigations: DischargeInvestigationRow[];
+  proceduresPerformed: string;
+  hospitalCourse: string;
+  surgicalDetails?: DischargeSurgicalDetails;
+  maternityDetails?: DischargeMaternityDetails;
+  daycareDetails?: DischargeDaycareDetails;
+  emergencyIcuDetails?: DischargeEmergencyIcuDetails;
+  clinicalStatus: 'Afebrile & Hemodynamically Stable' | 'Improved' | 'Unchanged' | 'Critical';
+  mobilityStatus: 'Independent' | 'Assisted' | 'Bedbound';
+  dischargeVitals: DischargeVitals;
+  medications: DischargeMedicationRow[];
+  stoppedHomeMeds: string;
+  dietLifestyleAdvice: string;
+  activityWoundCare: string;
+  redFlagSigns: string;
+  followUpDateTime: string;
+  followUpDepartmentHelpline: string;
+  documentsHandedOver: {
+    originalSummary: boolean;
+    labReports: boolean;
+    implantCard: boolean;
+    finalBill: boolean;
+  };
+  preparedByName: string;
+  preparedByRegNo: string;
+  verifiedByName: string;
+  verifiedByRegNo: string;
+  status: 'Draft' | 'Generated' | 'Approved';
+  createdAt: string;
+  createdByUsername?: string;
+  createdByName?: string;
+  createdByRole?: Role;
+  updatedByUsername?: string;
+  updatedByName?: string;
+  updatedByRole?: Role;
+}
+
+export type ClinicalNoteType =
+  | 'DOCTOR_PROGRESS'
+  | 'NURSE_FOLLOWUP'
+  | 'VITALS_CHECK'
+  | 'MEDICATION_ADMIN'
+  | 'WOUND_DRESSING'
+  | 'HANDOVER';
+
+export interface ClinicalNoteVitals {
+  tempF?: number;
+  pulse?: number;
+  bp?: string;
+  rr?: number;
+  spo2?: number;
+  painScore?: number;
+}
+
+export interface ClinicalNoteEntry {
+  id: string;
+  patientMrn: string;
+  visitId?: string;
+  noteType: ClinicalNoteType;
+  occurredAt: string;
+  followUpStatus?: 'Stable' | 'Improving' | 'Needs Attention' | 'Critical';
+  vitals?: ClinicalNoteVitals;
+  subjective?: string;
+  objective?: string;
+  assessment?: string;
+  plan?: string;
+  noteText: string;
+  nextReviewAt?: string;
+  taggedNurseId?: string;
+  taggedNurseName?: string;
+  taggedNurseUsername?: string;
+  createdAt: string;
+  createdByUsername?: string;
+  createdByName?: string;
+  createdByRole?: Role;
+  updatedByUsername?: string;
+  updatedByName?: string;
+  updatedByRole?: Role;
 }

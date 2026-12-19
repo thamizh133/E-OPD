@@ -3,7 +3,7 @@ import { eopdDb } from '../api/eopdDbClient';
 import { PasswordInput } from '../components/PasswordInput';
 import { Eye, FileText, FlaskConical, HeartPulse, KeyRound, LogIn, Printer, Receipt, Users } from '../components/Icons';
 import { useEopd } from '../context/EopdContext';
-import { computeBmi } from '../utils/clinical';
+import { computeBmi, formatLabStatusLabel, isLabReportReady } from '../utils/clinical';
 
 export const PatientLoginPage: React.FC = () => {
   const { loginPatientWithJwt, navigate } = useEopd();
@@ -25,7 +25,7 @@ export const PatientLoginPage: React.FC = () => {
     e.preventDefault();
     setErrMsg('');
     if (!userId.trim() || !password) {
-      setErrMsg('Please enter your Phone Number (User ID) and Password.');
+      setErrMsg('Please enter your Phone Number and Password.');
       return;
     }
     if (userId.replace(/[^0-9]/g, '').length < 7) {
@@ -103,13 +103,14 @@ export const PatientLoginPage: React.FC = () => {
         {mode === 'login' ? (
           <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div className="field">
-              <label>User ID (Phone Number)<span className="req">*</span></label>
+              <label>Phone Number<span className="req">*</span></label>
               <input
                 type="tel"
                 required
+                autoComplete="tel"
                 value={userId}
                 onChange={(e) => setUserId(e.target.value)}
-                placeholder="e.g. 9900112201"
+                placeholder="Enter your registered phone number"
               />
             </div>
             <div className="field">
@@ -119,7 +120,7 @@ export const PatientLoginPage: React.FC = () => {
                 minLength={4}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="DDMMYYYY or your custom password"
+                placeholder="Patient@123 or your custom password"
               />
             </div>
 
@@ -156,7 +157,7 @@ export const PatientLoginPage: React.FC = () => {
             </div>
             <div className="req-note">Fields marked with <span className="req">*</span> are required.</div>
             <div className="note-box">
-              <strong>Note:</strong> Default User ID is your Phone Number and Password is your Date of Birth (DDMMYYYY, e.g. 12122004).
+              <strong>Note:</strong> Default User ID is your Phone Number and Default Password is <code>Patient@123</code>.
             </div>
           </form>
         ) : (
@@ -443,9 +444,9 @@ export const PatientReportsPage: React.FC = () => {
                 <td style={{ fontFamily: 'monospace', fontWeight: 700 }}>{l.id}</td>
                 <td>{l.testName} ({l.testMode})</td>
                 <td>{l.referredByDoctor}</td>
-                <td><span className="badge flow-badge-LAB_TECH">{l.status.replace(/_/g, ' ')}</span></td>
+                <td><span className="badge flow-badge-LAB_TECH">{formatLabStatusLabel(l.status)}</span></td>
                 <td>
-                  {l.status === 'Reported' || l.status === 'Printed' ? (
+                  {isLabReportReady(l.status) ? (
                     <button
                       className="btn btn-sm btn-primary"
                       onClick={() => {

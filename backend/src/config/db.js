@@ -4,9 +4,10 @@ import mysql from 'mysql2/promise';
 export const pool = mysql.createPool({
   host: process.env.DB_HOST || 'db',
   port: Number(process.env.DB_PORT || 3306),
-  user: process.env.DB_USER || 'openemr',
+  user: process.env.DB_USER || process.env.DB_USERNAME || 'openemr',
   password: process.env.DB_PASSWORD || 'openemr',
-  database: process.env.DB_NAME || 'openemr',
+  database: process.env.DB_NAME || process.env.DB_DATABASE || 'test',
+  ...(process.env.DB_SSL === 'true' ? { ssl: { minVersion: 'TLSv1.2', rejectUnauthorized: true } } : {}),
   waitForConnections: true,
   connectionLimit: 10,
 });
@@ -22,7 +23,7 @@ export async function fetchAll(table, orderBy = 'updated_at ASC') {
 }
 
 export async function fetchBootstrap() {
-  const [clinics, staff, patients, visits, inventory, labCatalog, prescriptions, labReports, bills, alerts] =
+  const [clinics, staff, patients, visits, inventory, labCatalog, prescriptions, labReports, bills, alerts, dischargeSummaries, clinicalNotes] =
     await Promise.all([
       fetchAll('eopd_clinics'),
       fetchAll('eopd_staff'),
@@ -34,6 +35,8 @@ export async function fetchBootstrap() {
       fetchAll('eopd_lab_reports'),
       fetchAll('eopd_bills'),
       fetchAll('eopd_alerts', 'updated_at DESC'),
+      fetchAll('eopd_discharge_summaries', 'updated_at DESC'),
+      fetchAll('eopd_clinical_notes', 'updated_at DESC'),
     ]);
 
   return {
@@ -47,6 +50,8 @@ export async function fetchBootstrap() {
     labReports,
     bills,
     alerts,
+    dischargeSummaries,
+    clinicalNotes,
   };
 }
 

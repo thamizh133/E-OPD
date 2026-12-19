@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { AlertTriangle, Download, Edit3, Package, Plus, Trash2, Upload } from '../components/Icons';
+import { CenterModal } from '../components/CenterModal';
+import { useConfirm } from '../components/ConfirmDialog';
 import { useEopd } from '../context/EopdContext';
 import { canCreate, canDelete, canEdit } from '../data/rbac';
 import { InventoryCategory, InventoryItem } from '../types/eopd';
@@ -27,6 +29,7 @@ export const InventoryPage: React.FC = () => {
   const canModify = canEdit(currentRole, 'inventory');
   const canDel = canDelete(currentRole, 'inventory');
   const canPersistClinic = canEdit(currentRole, 'clinic');
+  const confirm = useConfirm();
 
   const [localCategoryMap, setLocalCategoryMap] = useState<Record<string, string[]>>(
     () => clinic.inventoryCategories || DEFAULT_CATEGORY_MAP
@@ -64,11 +67,18 @@ export const InventoryPage: React.FC = () => {
     setNewCategoryName('');
   };
 
-  const handleDeleteCategory = (cat: string) => {
+  const handleDeleteCategory = async (cat: string) => {
     if (categoryNames.length <= 1) {
       setCatErr('At least one category must remain.');
       return;
     }
+    const ok = await confirm({
+      title: 'Delete Inventory Category',
+      message: `Delete category "${cat}" and its subcategories?`,
+      confirmLabel: 'Delete Category',
+      variant: 'danger',
+    });
+    if (!ok) return;
     const next = { ...categoryMap };
     delete next[cat];
     updateCategories(next);
@@ -96,12 +106,19 @@ export const InventoryPage: React.FC = () => {
     setNewSubInputs((prev) => ({ ...prev, [cat]: '' }));
   };
 
-  const handleDeleteSubCategory = (cat: string, sub: string) => {
+  const handleDeleteSubCategory = async (cat: string, sub: string) => {
     const currentSubs = categoryMap[cat] || [];
     if (currentSubs.length <= 1) {
       setCatErr(`At least one subcategory is required in ${cat}.`);
       return;
     }
+    const ok = await confirm({
+      title: 'Delete Subcategory',
+      message: `Remove subcategory "${sub}" from "${cat}"?`,
+      confirmLabel: 'Delete Subcategory',
+      variant: 'danger',
+    });
+    if (!ok) return;
     const nextSubs = currentSubs.filter((s) => s !== sub);
     updateCategories({ ...categoryMap, [cat]: nextSubs });
     if (category === cat && subCategory === sub) {
@@ -153,9 +170,18 @@ export const InventoryPage: React.FC = () => {
     setFormOpen(true);
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canAdd && !canModify) return;
+    if (editingId) {
+      const ok = await confirm({
+        title: 'Update Inventory Item',
+        message: `Save updated stock/pricing details for ${brandName || genericName}?`,
+        confirmLabel: 'Confirm Update',
+        variant: 'primary',
+      });
+      if (!ok) return;
+    }
     upsertInventoryItem({
       id: editingId || `INV-${Date.now().toString().slice(-4)}`,
       category,
@@ -255,6 +281,107 @@ export const InventoryPage: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
+  const closeForm = () => {
+    setEditingId(null);
+    setFormOpen(false);
+  };
+
+  const renderInventoryForm = () => (
+    <form onSubmit={handleSave}>
+      <div className="form-grid">
+        <div className="field">
+          <label>Category</label>
+          <select
+            value={category}
+            onChange={(e) => {
+              const nextCat = e.target.value as InventoryCategory;
+              setCategory(nextCat);
+              setSubCategory((categoryMap[nextCat] || [])[0] || '');
+            }}
+          >
+            {categoryNames.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label>Sub-Category</label>
+          <select value={subCategory} onChange={(e) => setSubCategory(e.target.value)}>
+            {(categoryMap[category] || []).map((s) => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label>Drug / Generic Name<span className="req">*</span></label>
+          <input required value={genericName} onChange={(e) => setGenericName(e.target.value)} />
+        </div>
+        <div className="field">
+          <label>Brand Name<span className="req">*</span></label>
+          <input required value={brandName} onChange={(e) => setBrandName(e.target.value)} />
+        </div>
+        <div className="field">
+          <label>Batch No<span className="req">*</span></label>
+          <input required value={batchNo} onChange={(e) => setBatchNo(e.target.value)} />
+        </div>
+        <div className="field">
+          <label>Expiry Date</label>
+          <input type="date" value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} />
+        </div>
+        <div className="field">
+          <label>HSN Code</label>
+          <input value={hsnCode} onChange={(e) => setHsnCode(e.target.value)} placeholder="3004" />
+        </div>
+        <div className="field">
+          <label>Drug Schedule</label>
+          <select value={scheduleType} onChange={(e) => setScheduleType(e.target.value as InventoryItem['scheduleType'])}>
+            <option value="OTC">OTC / General</option>
+            <option value="H">Schedule H</option>
+            <option value="H1">Schedule H1</option>
+            <option value="X">Schedule X</option>
+          </select>
+        </div>
+        <div className="field">
+          <label>Units (Strips, Pack, Numbers)<span className="req">*</span></label>
+          <input required value={units} onChange={(e) => setUnits(e.target.value)} />
+        </div>
+        <div className="field">
+          <label>Per Strip / Pack Count<span className="req">*</span></label>
+          <input type="number" min={1} required value={perStripCount} onChange={(e) => setPerStripCount(Number(e.target.value))} />
+        </div>
+        <div className="field">
+          <label>Total Strips / Packs (Stock = {perStripCount * stripsCount})<span className="req">*</span></label>
+          <input type="number" min={1} required value={stripsCount} onChange={(e) => setStripsCount(Number(e.target.value))} />
+        </div>
+        <div className="field">
+          <label>Low-Stock Reorder Threshold<span className="req">*</span></label>
+          <input type="number" min={1} required value={reorderLevel} onChange={(e) => setReorderLevel(Number(e.target.value))} />
+        </div>
+        <div className="field">
+          <label>Per Unit Price (₹)<span className="req">*</span></label>
+          <input type="number" min={0} step="0.1" required value={perUnitPrice} onChange={(e) => setPerUnitPrice(Number(e.target.value))} />
+        </div>
+        <div className="field">
+          <label>MRP (₹)<span className="req">*</span></label>
+          <input type="number" min={0} step="0.1" required value={mrp} onChange={(e) => setMrp(Number(e.target.value))} />
+        </div>
+        <div className="field">
+          <label>GST (%)<span className="req">*</span></label>
+          <input type="number" min={0} max={28} step="0.5" required value={gstPercent} onChange={(e) => setGstPercent(Number(e.target.value))} />
+        </div>
+      </div>
+      <div style={{ marginTop: 12, display: 'flex', gap: 8 }}>
+        <button type="submit" className="btn btn-sm btn-primary">
+          {editingId ? 'Update Inventory Item' : 'Save Inventory Item'}
+        </button>
+        <button type="button" className="btn btn-sm" onClick={closeForm}>
+          Cancel
+        </button>
+      </div>
+      <div className="req-note">Fields marked with <span className="req">*</span> are required.</div>
+    </form>
+  );
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div className="card">
@@ -281,8 +408,12 @@ export const InventoryPage: React.FC = () => {
                 <button
                   className="btn btn-sm btn-primary"
                   onClick={() => {
-                    setEditingId(null);
-                    setFormOpen((v) => !v);
+                    if (editingId) {
+                      setEditingId(null);
+                      setFormOpen(true);
+                    } else {
+                      setFormOpen((v) => !v);
+                    }
                   }}
                 >
                   <Plus size={14} /> Create Inventory Item
@@ -372,111 +503,21 @@ export const InventoryPage: React.FC = () => {
         </div>
       )}
 
-      {formOpen && (canAdd || (canModify && editingId)) && (
-        <form onSubmit={handleSave} className="card">
-          <strong style={{ display: 'block', marginBottom: 12 }}>
-            {editingId ? 'Edit Inventory Item' : 'Create Inventory Item'}
-          </strong>
-          <div className="form-grid">
-            <div className="field">
-              <label>Category</label>
-              <select
-                value={category}
-                onChange={(e) => {
-                  const nextCat = e.target.value as InventoryCategory;
-                  setCategory(nextCat);
-                  setSubCategory((categoryMap[nextCat] || [])[0] || '');
-                }}
-              >
-                {categoryNames.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label>Sub-Category</label>
-              <select value={subCategory} onChange={(e) => setSubCategory(e.target.value)}>
-                {(categoryMap[category] || []).map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label>Drug / Generic Name<span className="req">*</span></label>
-              <input required value={genericName} onChange={(e) => setGenericName(e.target.value)} />
-            </div>
-            <div className="field">
-              <label>Brand Name<span className="req">*</span></label>
-              <input required value={brandName} onChange={(e) => setBrandName(e.target.value)} />
-            </div>
-            <div className="field">
-              <label>Batch No<span className="req">*</span></label>
-              <input required value={batchNo} onChange={(e) => setBatchNo(e.target.value)} />
-            </div>
-            <div className="field">
-              <label>Expiry Date</label>
-              <input type="date" value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} />
-            </div>
-            <div className="field">
-              <label>HSN Code</label>
-              <input value={hsnCode} onChange={(e) => setHsnCode(e.target.value)} placeholder="3004" />
-            </div>
-            <div className="field">
-              <label>Drug Schedule</label>
-              <select value={scheduleType} onChange={(e) => setScheduleType(e.target.value as InventoryItem['scheduleType'])}>
-                <option value="OTC">OTC / General</option>
-                <option value="H">Schedule H</option>
-                <option value="H1">Schedule H1</option>
-                <option value="X">Schedule X</option>
-              </select>
-            </div>
-            <div className="field">
-              <label>Units (Strips, Pack, Numbers)<span className="req">*</span></label>
-              <input required value={units} onChange={(e) => setUnits(e.target.value)} />
-            </div>
-            <div className="field">
-              <label>Per Strip / Pack Count<span className="req">*</span></label>
-              <input type="number" min={1} required value={perStripCount} onChange={(e) => setPerStripCount(Number(e.target.value))} />
-            </div>
-            <div className="field">
-              <label>Total Strips / Packs (Stock = {perStripCount * stripsCount})<span className="req">*</span></label>
-              <input type="number" min={1} required value={stripsCount} onChange={(e) => setStripsCount(Number(e.target.value))} />
-            </div>
-            <div className="field">
-              <label>Low-Stock Reorder Threshold<span className="req">*</span></label>
-              <input type="number" min={1} required value={reorderLevel} onChange={(e) => setReorderLevel(Number(e.target.value))} />
-            </div>
-            <div className="field">
-              <label>Per Unit Price (₹)<span className="req">*</span></label>
-              <input type="number" min={0} step="0.1" required value={perUnitPrice} onChange={(e) => setPerUnitPrice(Number(e.target.value))} />
-            </div>
-            <div className="field">
-              <label>MRP (₹)<span className="req">*</span></label>
-              <input type="number" min={0} step="0.1" required value={mrp} onChange={(e) => setMrp(Number(e.target.value))} />
-            </div>
-            <div className="field">
-              <label>GST (%)<span className="req">*</span></label>
-              <input type="number" min={0} max={28} step="0.5" required value={gstPercent} onChange={(e) => setGstPercent(Number(e.target.value))} />
-            </div>
-          </div>
-          <div style={{ marginTop: 12, display: 'flex', gap: 8 }}>
-            <button type="submit" className="btn btn-sm btn-primary">
-              {editingId ? 'Update Inventory Item' : 'Save Inventory Item'}
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => {
-                setEditingId(null);
-                setFormOpen(false);
-              }}
-            >
-              Cancel
-            </button>
-          </div>
-          <div className="req-note">Fields marked with <span className="req">*</span> are required.</div>
-        </form>
+      {formOpen && !editingId && canAdd && (
+        <div className="card">
+          <strong style={{ display: 'block', marginBottom: 12 }}>Create Inventory Item</strong>
+          {renderInventoryForm()}
+        </div>
       )}
+
+      <CenterModal
+        open={Boolean(formOpen && editingId && canModify)}
+        title={`Edit Inventory Item${brandName ? ` — ${brandName}` : ''}`}
+        maxWidth={820}
+        onClose={closeForm}
+      >
+        {renderInventoryForm()}
+      </CenterModal>
 
       {inventory.some((i) => i.stockQuantity <= i.reorderLevel) && (
         <div className="badge flow-badge-ALERT" style={{ padding: '8px 12px', borderRadius: 8, whiteSpace: 'normal' }}>
@@ -571,14 +612,35 @@ export const InventoryPage: React.FC = () => {
                             </button>
                             <button
                               className="btn btn-sm"
-                              onClick={() => upsertInventoryItem({ ...item, stockQuantity: item.stockQuantity + 10 })}
+                              onClick={async () => {
+                                const ok = await confirm({
+                                  title: 'Update Stock Quantity',
+                                  message: `Add +10 units to ${item.brandName} (Batch ${item.batchNo})?`,
+                                  confirmLabel: 'Confirm Update',
+                                  variant: 'primary',
+                                });
+                                if (!ok) return;
+                                upsertInventoryItem({ ...item, stockQuantity: item.stockQuantity + 10 });
+                              }}
                             >
                               +10
                             </button>
                           </>
                         )}
                         {canDel && (
-                          <button className="btn btn-sm btn-danger" onClick={() => deleteInventoryItem(item.id)}>
+                          <button
+                            className="btn btn-sm btn-danger"
+                            title="Delete item"
+                            onClick={async () => {
+                              const ok = await confirm({
+                                title: 'Delete Inventory Item',
+                                message: `Delete ${item.brandName} (${item.genericName}, Batch ${item.batchNo}) from Inventory?`,
+                                confirmLabel: 'Delete Item',
+                                variant: 'danger',
+                              });
+                              if (ok) deleteInventoryItem(item.id);
+                            }}
+                          >
                             <Trash2 size={12} />
                           </button>
                         )}

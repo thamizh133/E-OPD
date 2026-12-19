@@ -2,7 +2,9 @@ import {
   AlertDialogue,
   AuditLogEntry,
   BillRecord,
+  ClinicalNoteEntry,
   ClinicRegistration,
+  DischargeSummary,
   EPrescription,
   InventoryItem,
   LabReport,
@@ -24,6 +26,8 @@ export interface EopdBootstrapPayload {
   labReports: LabReport[];
   bills: BillRecord[];
   alerts: AlertDialogue[];
+  dischargeSummaries?: DischargeSummary[];
+  clinicalNotes?: ClinicalNoteEntry[];
 }
 
 export interface JwtUserSession {
@@ -67,16 +71,16 @@ async function dbFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
 
 export const eopdDb = {
   auth: {
-    login: (username: string, password: string) =>
+    login: (phoneNumber: string, password: string) =>
       dbFetch<{ user: JwtUserSession; jwt: JwtMeta }>('/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ phoneNumber, password }),
       }),
     me: () => dbFetch<{ user: JwtUserSession; jwt: JwtMeta }>('/auth/me'),
-    resetPassword: (username: string, phoneNumber: string, newPassword: string) =>
+    resetPassword: (phoneNumber: string, fullName: string, newPassword: string) =>
       dbFetch<{ ok: boolean; message: string }>('/auth/reset-password', {
         method: 'POST',
-        body: JSON.stringify({ username, phoneNumber, newPassword }),
+        body: JSON.stringify({ phoneNumber, fullName, newPassword }),
       }),
     logout: () => dbFetch<{ ok: boolean }>('/auth/logout', { method: 'POST' }),
     authorizeUrl: `${API_BASE}/auth/authorize`,
@@ -103,6 +107,8 @@ export const eopdDb = {
     dbFetch<{ clinic: ClinicRegistration }>('/clinic', { method: 'PUT', body: JSON.stringify(clinic) }),
   upsertStaff: (member: StaffMember) =>
     dbFetch<{ staff: StaffMember[] }>('/staff', { method: 'POST', body: JSON.stringify(member) }),
+  deleteStaff: (id: string) =>
+    dbFetch<{ staff: StaffMember[] }>(`/staff/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   provisionStaff: (staff: StaffMember, username: string, password: string) =>
     dbFetch<{ staff: StaffMember[] }>('/staff/provision', {
       method: 'POST',
@@ -143,6 +149,24 @@ export const eopdDb = {
     dbFetch<{ alerts: AlertDialogue[] }>('/alerts', { method: 'POST', body: JSON.stringify(alert) }),
   ackAlert: (id: string) =>
     dbFetch<{ alerts: AlertDialogue[] }>(`/alerts/${encodeURIComponent(id)}/ack`, { method: 'POST' }),
+  upsertDischargeSummary: (summary: DischargeSummary) =>
+    dbFetch<{ dischargeSummaries: DischargeSummary[] }>('/discharge-summaries', {
+      method: 'POST',
+      body: JSON.stringify(summary),
+    }),
+  deleteDischargeSummary: (id: string) =>
+    dbFetch<{ dischargeSummaries: DischargeSummary[] }>(`/discharge-summaries/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+  upsertClinicalNote: (note: ClinicalNoteEntry) =>
+    dbFetch<{ clinicalNotes: ClinicalNoteEntry[] }>('/clinical-notes', {
+      method: 'POST',
+      body: JSON.stringify(note),
+    }),
+  deleteClinicalNote: (id: string) =>
+    dbFetch<{ clinicalNotes: ClinicalNoteEntry[] }>(`/clinical-notes/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
   getAuditLogs: (params?: { username?: string; role?: string; action?: string; limit?: number }) => {
     const qs = new URLSearchParams();
     if (params?.username) qs.set('username', params.username);

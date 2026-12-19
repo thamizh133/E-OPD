@@ -1,4 +1,5 @@
 import React from 'react';
+import { ConfirmProvider } from './components/ConfirmDialog';
 import { Layout } from './components/Layout';
 import { EopdProvider, useEopd } from './context/EopdContext';
 import { PAGE_ROUTES, PUBLIC_PAGES, ROLE_META, isPageAllowedForRole } from './data/rbac';
@@ -17,6 +18,7 @@ import {
   NewPatientSignupPage,
   PatientTriagePage,
   PatientVitalsPage,
+  PrescribedPatientsPage,
 } from './pages/PatientFlowPages';
 import { EPrescriptionGenerationPage, EPrescriptionViewPage } from './pages/PrescriptionPages';
 import {
@@ -28,6 +30,8 @@ import {
 } from './pages/PatientPortalPages';
 import { AdminDashboardPage, StaffProfilePage, StaffSignupPage } from './pages/StaffPages';
 import { ActivityLogPage } from './pages/ActivityLogPage';
+import { DischargeSummaryPage } from './pages/DischargeSummaryPage';
+import { ClinicalNotesPage } from './pages/ClinicalNotesPage';
 import { PageId } from './types/eopd';
 
 const PageRouter: React.FC = () => {
@@ -47,6 +51,10 @@ const PageRouter: React.FC = () => {
         return <SettingsPage />;
       case 'Activity_Log_Page':
         return <ActivityLogPage />;
+      case 'Discharge_Summary_Page':
+        return <DischargeSummaryPage />;
+      case 'Clinical_Notes_Page':
+        return <ClinicalNotesPage />;
       case 'Admin_Dashboard_Page':
         return <AdminDashboardPage />;
       case 'Doctor_Signup_page':
@@ -65,6 +73,10 @@ const PageRouter: React.FC = () => {
         return <StaffProfilePage targetRole="LAB_TECH" signupPage="Lab_Technician_Signup_page" />;
       case 'Pharmacist_Profile_Page':
         return <StaffProfilePage targetRole="PHARMACIST" signupPage="Pharmacist_Signup_page" />;
+      case 'Admin_Signup_page':
+        return <StaffSignupPage targetRole="ADMIN" profilePage="Admin_Profile_Page" />;
+      case 'Admin_Profile_Page':
+        return <StaffProfilePage targetRole="ADMIN" signupPage="Admin_Signup_page" />;
       case 'New_Patient_Signup_page':
         return <NewPatientSignupPage />;
       case 'Existing_Patient_Details_page':
@@ -73,6 +85,8 @@ const PageRouter: React.FC = () => {
         return <PatientVitalsPage />;
       case 'Patient_Triage_page':
         return <PatientTriagePage />;
+      case 'Prescribed_Patients_Page':
+        return <PrescribedPatientsPage />;
       case 'E_Prescription_Generation':
         return <EPrescriptionGenerationPage />;
       case 'E_Prescription_View':
@@ -117,6 +131,12 @@ const PageRouter: React.FC = () => {
       : isPatientPath
         ? 'Patient_Login_Page'
         : 'Signup_Login';
+    if (typeof window !== 'undefined') {
+      const targetRoute = PAGE_ROUTES[publicPage];
+      if (window.location.pathname !== targetRoute && window.location.pathname !== '/') {
+        window.history.replaceState(null, '', targetRoute);
+      }
+    }
     return <Layout>{renderPage(publicPage)}</Layout>;
   }
 
@@ -154,9 +174,11 @@ const PageRouter: React.FC = () => {
 
 export function App() {
   return (
-    <EopdProvider>
-      <PageRouter />
-    </EopdProvider>
+    <ConfirmProvider>
+      <EopdProvider>
+        <PageRouter />
+      </EopdProvider>
+    </ConfirmProvider>
   );
 }
 

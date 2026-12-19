@@ -1,3 +1,5 @@
+import './src/config/loadLocalEnv.js';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import cookieParser from 'cookie-parser';
@@ -6,15 +8,16 @@ import express from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import { fetchAll, initSchema } from './src/config/db.js';
-import { ALLOWED_ORIGIN, PORT } from './src/config/env.js';
+import { ALLOWED_ORIGIN, PORT, SERVE_FRONTEND } from './src/config/env.js';
 import { auditAndLogMiddleware } from './src/middleware/auth.js';
 import authRoutes from './src/routes/authRoutes.js';
 import devRoutes from './src/routes/devRoutes.js';
 import eopdRoutes from './src/routes/eopdRoutes.js';
-import { ensurePatientAuthRow } from './src/services/authService.js';
+import { ensureDefaultAdminAuth, ensurePatientAuthRow } from './src/services/authService.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(__dirname, 'public');
+const frontendDistDir = path.resolve(__dirname, '../frontend/dist');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -47,12 +50,23 @@ app.use('/eopd-api/dev', devRoutes);
 app.use('/eopd-api', authRoutes);
 app.use('/eopd-api', eopdRoutes);
 
+if (SERVE_FRONTEND && fs.existsSync(frontendDistDir)) {
+  app.use(express.static(frontendDistDir));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/eopd-api') || req.path === '/dev' || req.path.startsWith('/dev-assets')) {
+      return next();
+    }
+    return res.sendFile(path.join(frontendDistDir, 'index.html'));
+  });
+}
+
 app.use((err, _req, res, _next) => {
   const status = err?.status || err?.statusCode || 500;
   res.status(status).json({ error: err?.message || 'Server error' });
 });
 
 initSchema(async () => {
+  await ensureDefaultAdminAuth();
   const existingPatients = await fetchAll('eopd_patients');
   for (const p of existingPatients) {
     await ensurePatientAuthRow(p);
@@ -60,7 +74,7 @@ initSchema(async () => {
 })
   .then(() => {
     app.listen(PORT, () => {
-      console.log(`E-OPD RS256-JWT DB API listening on port ${PORT}`);
+      console.log(`E-OPD HS256-JWT DB API listening on port ${PORT}`);
     });
   })
   .catch((err) => {

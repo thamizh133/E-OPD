@@ -1,8 +1,11 @@
-import React, { useState } from 'react';
-import { Edit3, Eye, FlaskConical, Plus, Printer, Trash2 } from '../components/Icons';
+import React, { useEffect, useState } from 'react';
+import { Edit3, Eye, FlaskConical, Plus, Printer, Search, Trash2 } from '../components/Icons';
+import { CenterModal } from '../components/CenterModal';
+import { useConfirm } from '../components/ConfirmDialog';
 import { useEopd } from '../context/EopdContext';
 import { canCreate, canDelete } from '../data/rbac';
 import { Barcode } from '../components/Barcode';
+import { formatLabStatusLabel, isLabFeePaidForReport, isLabReportReady } from '../utils/clinical';
 import { LabReport, LabResultRow } from '../types/eopd';
 
 export const LabReportEntryPage: React.FC = () => {
@@ -11,7 +14,8 @@ export const LabReportEntryPage: React.FC = () => {
     labReports,
     labCatalog,
     patients,
-    selectedLabReportId,
+    bills,
+    globalSearch,
     setSelectedLabReportId,
     saveLabReport,
     upsertLabCatalogItem,
@@ -22,8 +26,37 @@ export const LabReportEntryPage: React.FC = () => {
   const canModifyReport = canCreate(currentRole, 'lab_report');
   const canCrudCatalog = canCreate(currentRole, 'lab_tests_catalog');
   const canDelCatalog = canDelete(currentRole, 'lab_tests_catalog');
+  const confirm = useConfirm();
 
-  const [editingTestId, setEditingTestId] = useState<string | null>(null);
+  const [labTab, setLabTab] = useState<'UPCOMING' | 'COMPLETED' | 'ALL'>('UPCOMING');
+  const [labSearch, setLabSearch] = useState('');
+
+  const q = (labSearch || globalSearch).trim().toLowerCase();
+  const matchingReports = labReports.filter((rep) => {
+    if (!q) return true;
+    const pt = patients.find((p) => p.mrn === rep.patientMrn);
+    return `${rep.id} ${rep.patientMrn} ${pt?.name || ''} ${rep.testName} ${rep.referredByDoctor} ${rep.barcode} ${rep.status}`
+      .toLowerCase()
+      .includes(q);
+  });
+
+  const upcomingReports = matchingReports.filter((rep) => !isLabReportReady(rep.status));
+  const completedReports = matchingReports.filter((rep) => isLabReportReady(rep.status));
+  const displayedReports =
+    labTab === 'UPCOMING' ? upcomingReports : labTab === 'COMPLETED' ? completedReports : matchingReports;
+
+  const unpaidLabCount = labReports.filter(
+    (rep) => !isLabFeePaidForReport(rep, bills) && !isLabReportReady(rep.status)
+  ).length;
+
+  const [editTest, setEditTest] = useState<{
+    id: string;
+    name: string;
+    mode: 'Grouped' | 'Individual';
+    paramName: string;
+    paramUnit: string;
+    paramRef: string;
+  } | null>(null);
   const [newTestName, setNewTestName] = useState('');
   const [newTestMode, setNewTestMode] = useState<'Grouped' | 'Individual'>('Individual');
   const [newParamName, setNewParamName] = useState('');
@@ -33,22 +66,46 @@ export const LabReportEntryPage: React.FC = () => {
   const handleSaveTest = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canCrudCatalog || !newTestName) return;
-    const existing = editingTestId ? labCatalog.find((t) => t.id === editingTestId) : undefined;
-    const restParams = existing ? existing.parameters.slice(1) : [];
     upsertLabCatalogItem({
-      id: editingTestId || `TST-${Date.now().toString().slice(-4)}`,
+      id: `TST-${Date.now().toString().slice(-4)}`,
       name: newTestName,
       mode: newTestMode,
       parameters: [
         { name: newParamName || newTestName, unit: newParamUnit || '-', refRange: newParamRef || '-' },
-        ...restParams,
       ],
     });
-    setEditingTestId(null);
     setNewTestName('');
     setNewParamName('');
     setNewParamUnit('');
     setNewParamRef('');
+  };
+
+  const handleSaveEditTest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canCrudCatalog || !editTest || !editTest.name.trim()) return;
+    const ok = await confirm({
+      title: 'Update Lab Test',
+      message: `Save changes to lab catalog test "${editTest.name.trim()}"?`,
+      confirmLabel: 'Confirm Update',
+      variant: 'primary',
+    });
+    if (!ok) return;
+    const existing = labCatalog.find((t) => t.id === editTest.id);
+    const restParams = existing ? existing.parameters.slice(1) : [];
+    upsertLabCatalogItem({
+      id: editTest.id,
+      name: editTest.name.trim(),
+      mode: editTest.mode,
+      parameters: [
+        {
+          name: editTest.paramName.trim() || editTest.name.trim(),
+          unit: editTest.paramUnit.trim() || '-',
+          refRange: editTest.paramRef.trim() || '-',
+        },
+        ...restParams,
+      ],
+    });
+    setEditTest(null);
   };
 
   return (
@@ -61,37 +118,82 @@ export const LabReportEntryPage: React.FC = () => {
               Review lab test requests from E-Prescriptions and record or update test reports.
             </p>
           </div>
-          <span className="badge flow-badge-LAB_TECH">
-            <FlaskConical size={12} /> LAB TECHNICIAN
-          </span>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            {unpaidLabCount > 0 && (
+              <span className="badge flow-badge-ALERT">
+                Need to Pay (Pharmacy): {unpaidLabCount}
+              </span>
+            )}
+            <span className="badge flow-badge-LAB_TECH">
+              <FlaskConical size={12} /> LAB TECHNICIAN
+            </span>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 12 }}>
+          <div style={{ position: 'relative', flex: '1 1 260px', maxWidth: 380 }}>
+            <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#64748b' }} />
+            <input
+              value={labSearch}
+              onChange={(e) => setLabSearch(e.target.value)}
+              placeholder="Search Patient Name, MRN, Test, Doctor, or Barcode..."
+              style={{ width: '100%', padding: '7px 10px 7px 30px', borderRadius: 6, border: '1px solid var(--border-strong)', fontSize: 13 }}
+            />
+          </div>
+
+          <div className="filter-pills" style={{ marginBottom: 0 }}>
+            <button
+              type="button"
+              className={`pill-btn ${labTab === 'UPCOMING' ? 'active' : ''}`}
+              onClick={() => setLabTab('UPCOMING')}
+            >
+              Upcoming Tests ({upcomingReports.length})
+            </button>
+            <button
+              type="button"
+              className={`pill-btn ${labTab === 'COMPLETED' ? 'active' : ''}`}
+              onClick={() => setLabTab('COMPLETED')}
+            >
+              Completed ({completedReports.length})
+            </button>
+            <button
+              type="button"
+              className={`pill-btn ${labTab === 'ALL' ? 'active' : ''}`}
+              onClick={() => setLabTab('ALL')}
+            >
+              All Records ({matchingReports.length})
+            </button>
+          </div>
         </div>
 
         <div style={{ overflowX: 'auto', marginTop: 14 }}>
           <table className="data-table">
             <thead>
               <tr>
-                <th>Barcode & Request</th>
+                <th>Barcode &amp; Request</th>
                 <th>Patient (MRN)</th>
                 <th>Test (Mode)</th>
                 <th>Referred By</th>
-                <th>Status</th>
+                <th>Bill Status</th>
+                <th>Lab Status</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {labReports.map((rep) => {
+              {displayedReports.map((rep) => {
                 const pt = patients.find((p) => p.mrn === rep.patientMrn);
+                const feePaid = isLabFeePaidForReport(rep, bills) || isLabReportReady(rep.status);
                 return (
-                  <tr
-                    key={rep.id}
-                    style={{ background: rep.id === selectedLabReportId ? 'var(--bg-muted)' : undefined }}
-                  >
+                  <tr key={rep.id}>
                     <td>
                       <Barcode value={rep.barcode} />
                     </td>
                     <td>
                       <strong>{pt?.name || rep.patientMrn}</strong>
                       <div style={{ fontSize: 11.5, fontFamily: 'monospace' }}>{rep.patientMrn}</div>
+                      {pt?.phoneNumber && (
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Ph: {pt.phoneNumber}</div>
+                      )}
                     </td>
                     <td>
                       <strong>{rep.testName}</strong>
@@ -99,28 +201,55 @@ export const LabReportEntryPage: React.FC = () => {
                     </td>
                     <td>{rep.referredByDoctor}</td>
                     <td>
-                      <span className="badge flow-badge-LAB_TECH">{rep.status.replace(/_/g, ' ')}</span>
+                      {feePaid ? (
+                        <span className="badge flow-badge-DOCTOR">Paid</span>
+                      ) : (
+                        <div>
+                          <span className="badge flow-badge-ALERT">Need to Pay</span>
+                          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+                            Pay lab bill at Pharmacy
+                          </div>
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      <span className="badge flow-badge-LAB_TECH">{formatLabStatusLabel(rep.status)}</span>
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         {rep.status === 'Requested' && canModifyReport && (
                           <button
+                            type="button"
+                            disabled={!feePaid}
+                            title={!feePaid ? 'Patient must pay lab fee at Pharmacy first' : 'Collect sample'}
                             className="btn btn-sm flow-badge-LAB_TECH"
-                            onClick={() =>
+                            onClick={async () => {
+                              if (!feePaid) return;
+                              const ok = await confirm({
+                                title: 'Confirm Sample Collection',
+                                message: `Mark sample collected for ${rep.testName} (${pt?.name || rep.patientMrn})?`,
+                                confirmLabel: 'Confirm Update',
+                                variant: 'primary',
+                              });
+                              if (!ok) return;
                               saveLabReport({
                                 ...rep,
                                 status: 'Sample_Collected',
                                 sampleCollectedTime: new Date().toISOString(),
-                              })
-                            }
+                              });
+                            }}
                           >
                             Collect Sample
                           </button>
                         )}
                         {canModifyReport && (rep.status === 'Requested' || rep.status === 'Sample_Collected') && (
                           <button
+                            type="button"
+                            disabled={!feePaid}
+                            title={!feePaid ? 'Patient must pay lab fee at Pharmacy first' : 'Enter lab results'}
                             className="btn btn-sm btn-primary"
                             onClick={() => {
+                              if (!feePaid) return;
                               setSelectedLabReportId(rep.id);
                               navigate('Lab_Report_Create_Page');
                             }}
@@ -128,8 +257,9 @@ export const LabReportEntryPage: React.FC = () => {
                             Enter Results →
                           </button>
                         )}
-                        {(rep.status === 'Reported' || rep.status === 'Printed') && (
+                        {isLabReportReady(rep.status) && (
                           <button
+                            type="button"
                             className="btn btn-sm"
                             onClick={() => {
                               setSelectedLabReportId(rep.id);
@@ -144,6 +274,13 @@ export const LabReportEntryPage: React.FC = () => {
                   </tr>
                 );
               })}
+              {displayedReports.length === 0 && (
+                <tr>
+                  <td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                    No lab test records found in this view.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -181,23 +318,8 @@ export const LabReportEntryPage: React.FC = () => {
             </div>
             <div style={{ display: 'flex', gap: 6 }}>
               <button type="submit" className="btn btn-sm btn-primary">
-                <Plus size={13} /> {editingTestId ? 'Update Test' : 'Add Test'}
+                <Plus size={13} /> Add Test
               </button>
-              {editingTestId && (
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => {
-                    setEditingTestId(null);
-                    setNewTestName('');
-                    setNewParamName('');
-                    setNewParamUnit('');
-                    setNewParamRef('');
-                  }}
-                >
-                  Cancel
-                </button>
-              )}
             </div>
             <div className="req-note" style={{ gridColumn: '1 / -1' }}>Fields marked with <span className="req">*</span> are required.</div>
           </form>
@@ -215,20 +337,36 @@ export const LabReportEntryPage: React.FC = () => {
                       type="button"
                       className="btn btn-sm"
                       style={{ padding: '2px 5px' }}
-                      onClick={() => {
-                        setEditingTestId(t.id);
-                        setNewTestName(t.name);
-                        setNewTestMode(t.mode);
-                        setNewParamName(t.parameters[0]?.name || '');
-                        setNewParamUnit(t.parameters[0]?.unit || '');
-                        setNewParamRef(t.parameters[0]?.refRange || '');
-                      }}
+                      title="Edit test"
+                      onClick={() =>
+                        setEditTest({
+                          id: t.id,
+                          name: t.name,
+                          mode: t.mode,
+                          paramName: t.parameters[0]?.name || '',
+                          paramUnit: t.parameters[0]?.unit || '',
+                          paramRef: t.parameters[0]?.refRange || '',
+                        })
+                      }
                     >
                       <Edit3 size={11} />
                     </button>
                   )}
                   {canDelCatalog && (
-                    <button className="btn btn-sm" style={{ padding: '2px 5px' }} onClick={() => deleteLabCatalogItem(t.id)}>
+                    <button
+                      className="btn btn-sm btn-danger"
+                      style={{ padding: '2px 5px' }}
+                      title="Delete test"
+                      onClick={async () => {
+                        const ok = await confirm({
+                          title: 'Delete Lab Test',
+                          message: `Delete "${t.name}" from the Lab Tests Catalog?`,
+                          confirmLabel: 'Delete Test',
+                          variant: 'danger',
+                        });
+                        if (ok) deleteLabCatalogItem(t.id);
+                      }}
+                    >
                       <Trash2 size={11} />
                     </button>
                   )}
@@ -241,21 +379,98 @@ export const LabReportEntryPage: React.FC = () => {
           ))}
         </div>
       </div>
+
+      <CenterModal
+        open={Boolean(editTest && canCrudCatalog)}
+        title={editTest ? `Edit Lab Test — ${editTest.name}` : 'Edit Lab Test'}
+        badge={<span className="badge flow-badge-LAB_TECH">LAB CATALOG</span>}
+        maxWidth={600}
+        onClose={() => setEditTest(null)}
+      >
+        {editTest && (
+          <form onSubmit={handleSaveEditTest}>
+            <div className="form-grid">
+              <div className="field">
+                <label>Test Name<span className="req">*</span></label>
+                <input
+                  required
+                  value={editTest.name}
+                  onChange={(e) => setEditTest({ ...editTest, name: e.target.value })}
+                />
+              </div>
+              <div className="field">
+                <label>Mode (Grouped / Individual)</label>
+                <select
+                  value={editTest.mode}
+                  onChange={(e) => setEditTest({ ...editTest, mode: e.target.value as 'Grouped' | 'Individual' })}
+                >
+                  <option value="Grouped">Grouped Tests</option>
+                  <option value="Individual">Individual Tests</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Primary Parameter</label>
+                <input
+                  value={editTest.paramName}
+                  onChange={(e) => setEditTest({ ...editTest, paramName: e.target.value })}
+                />
+              </div>
+              <div className="field">
+                <label>Unit</label>
+                <input
+                  value={editTest.paramUnit}
+                  onChange={(e) => setEditTest({ ...editTest, paramUnit: e.target.value })}
+                />
+              </div>
+              <div className="field">
+                <label>Reference Range</label>
+                <input
+                  value={editTest.paramRef}
+                  onChange={(e) => setEditTest({ ...editTest, paramRef: e.target.value })}
+                />
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+              <button type="submit" className="btn btn-sm btn-primary">
+                Save Changes
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => setEditTest(null)}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+      </CenterModal>
     </div>
   );
 };
 
 export const LabReportCreatePage: React.FC = () => {
-  const { currentRole, labReports, patients, selectedLabReportId, saveLabReport, navigate } = useEopd();
-  const report = labReports.find((r) => r.id === selectedLabReportId) || labReports[0];
-  const allowed = canCreate(currentRole, 'lab_report');
+  const { currentRole, labReports, patients, bills, selectedLabReportId, setSelectedLabReportId, saveLabReport, navigate } = useEopd();
+  const requestedReports = labReports.filter(
+    (r) => (r.status === 'Requested' || r.status === 'Sample_Collected') && isLabFeePaidForReport(r, bills)
+  );
 
-  const [draft, setDraft] = useState<LabReport | null>(report || null);
+  const report =
+    requestedReports.find((r) => r.id === selectedLabReportId) ||
+    requestedReports[0] ||
+    null;
+  const allowed = canCreate(currentRole, 'lab_report');
+  const confirm = useConfirm();
+
+  const [draft, setDraft] = useState<LabReport | null>(report);
+
+  useEffect(() => {
+    setDraft(report);
+  }, [report?.id]);
 
   if (!draft) {
     return (
       <div className="card">
-        <p>No lab report selected.</p>
+        <h2 style={{ margin: '0 0 6px', fontSize: 18 }}>Create Lab Report</h2>
+        <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-secondary)' }}>
+          No paid lab test requests ready. Patients appear here only after lab fees are paid at Pharmacy &amp; Billing.
+        </p>
         <button className="btn btn-primary" onClick={() => navigate('Lab_Report_Entry_Page')}>
           Go to Lab Requests
         </button>
@@ -265,9 +480,16 @@ export const LabReportCreatePage: React.FC = () => {
 
   const pt = patients.find((p) => p.mrn === draft.patientMrn);
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!allowed) return;
+    const ok = await confirm({
+      title: 'Save & Publish Lab Report',
+      message: `Finalize and save lab report for ${draft.testName} (${pt?.name || draft.patientMrn})?`,
+      confirmLabel: 'Confirm Save',
+      variant: 'primary',
+    });
+    if (!ok) return;
     saveLabReport({
       ...draft,
       sampleCollectedTime: draft.sampleCollectedTime || new Date().toISOString(),
@@ -287,6 +509,28 @@ export const LabReportCreatePage: React.FC = () => {
           </p>
         </div>
         <span className="badge flow-badge-LAB_TECH">LAB TECH</span>
+      </div>
+
+      <div className="field" style={{ marginBottom: 14 }}>
+        <label>Select Requested Patient &amp; Lab Test<span className="req">*</span></label>
+        <select
+          value={draft.id}
+          onChange={(e) => {
+            const nextId = e.target.value;
+            setSelectedLabReportId(nextId);
+            const nextRep = requestedReports.find((r) => r.id === nextId) || null;
+            setDraft(nextRep);
+          }}
+        >
+          {requestedReports.map((rep) => {
+            const p = patients.find((item) => item.mrn === rep.patientMrn);
+            return (
+              <option key={rep.id} value={rep.id}>
+                {p?.name || rep.patientMrn} ({rep.patientMrn}) — {rep.testName} [{rep.status.replace(/_/g, ' ')}]
+              </option>
+            );
+          })}
+        </select>
       </div>
 
       <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -457,9 +701,8 @@ export const LabReportPrintPage: React.FC = () => {
             <tbody>
               {filtered.map((r) => {
                 const p = patients.find((x) => x.mrn === r.patientMrn);
-                const isSelected = report?.id === r.id;
                 return (
-                  <tr key={r.id} style={{ background: isSelected ? 'var(--bg-muted)' : undefined }}>
+                  <tr key={r.id}>
                     <td style={{ fontFamily: 'monospace', fontWeight: 700 }}>{r.id}</td>
                     <td>
                       <div style={{ fontWeight: 700 }}>{p?.name || r.patientMrn}</div>
@@ -471,12 +714,12 @@ export const LabReportPrintPage: React.FC = () => {
                     </td>
                     <td>{r.referredByDoctor}</td>
                     <td>
-                      <span className={`badge ${r.status === 'Printed' || r.status === 'Reported' ? 'flow-badge-DOCTOR' : 'flow-badge-LAB_TECH'}`}>
-                        {r.status}
+                      <span className={`badge ${isLabReportReady(r.status) ? 'flow-badge-DOCTOR' : 'flow-badge-LAB_TECH'}`}>
+                        {formatLabStatusLabel(r.status)}
                       </span>
                     </td>
                     <td>
-                      {r.status === 'Reported' || r.status === 'Printed' ? (
+                      {isLabReportReady(r.status) ? (
                         <button
                           className="btn btn-sm"
                           onClick={() => {
@@ -505,16 +748,24 @@ export const LabReportPrintPage: React.FC = () => {
         </div>
       </div>
 
-      {report && (
-        <>
-          <div className="card no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-            <strong style={{ fontSize: 14 }}>Preview: {report.id} — {report.testName}</strong>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+      <CenterModal
+        open={Boolean(report)}
+        printable
+        maxWidth={880}
+        title={report ? `Lab Report · ${report.id} — ${report.testName}` : 'Lab Report'}
+        onClose={() => {
+          setPreviewId(null);
+          setSelectedLabReportId('');
+        }}
+      >
+        {report && (
+          <>
+            <div className="no-print" style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
               <button
                 className="btn btn-sm btn-primary"
                 onClick={() => {
                   if (canCreate(currentRole, 'lab_report')) {
-                    saveLabReport({ ...report, printedTime: new Date().toISOString(), status: 'Printed' });
+                    saveLabReport({ ...report, printedTime: new Date().toISOString(), status: 'Completed' });
                   }
                   setTimeout(() => window.print(), 50);
                 }}
@@ -522,22 +773,39 @@ export const LabReportPrintPage: React.FC = () => {
                 <Printer size={14} /> Print Lab Report
               </button>
               {canCreate(currentRole, 'e_prescription') && (
-                <button className="btn btn-sm flow-badge-DOCTOR" onClick={() => navigate('E_Prescription_Generation')}>
+                <button
+                  className="btn btn-sm flow-badge-DOCTOR"
+                  onClick={() => {
+                    setPreviewId(null);
+                    navigate('E_Prescription_Generation');
+                  }}
+                >
                   Return to Doctor Review
                 </button>
               )}
               {canCreate(currentRole, 'billing') && (
-                <button className="btn btn-sm flow-badge-PHARMACIST" onClick={() => navigate('Billing_Page')}>
+                <button
+                  className="btn btn-sm flow-badge-PHARMACIST"
+                  onClick={() => {
+                    setPreviewId(null);
+                    navigate('Billing_Page');
+                  }}
+                >
                   Proceed to Pharmacy / Billing →
                 </button>
               )}
-              <button className="btn btn-sm" onClick={() => setPreviewId(null)}>
+              <button
+                className="btn btn-sm"
+                onClick={() => {
+                  setPreviewId(null);
+                  setSelectedLabReportId('');
+                }}
+              >
                 Close
               </button>
             </div>
-          </div>
 
-          <div className="print-sheet">
+            <div className="print-sheet">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '4px solid #0369a1', paddingBottom: 12, marginBottom: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             {report.labLogoDataUrl && (
@@ -633,8 +901,9 @@ export const LabReportPrintPage: React.FC = () => {
           </div>
         </div>
       </div>
-        </>
-      )}
+          </>
+        )}
+      </CenterModal>
     </div>
   );
 };

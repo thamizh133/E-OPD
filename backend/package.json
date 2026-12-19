@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
-    "dev": "node --env-file=.env.local --watch server.js",
-    "debug": "node --env-file=.env.local --inspect=9229 --watch server.js"
+    "dev": "node --watch server.js",
+    "debug": "node --inspect=9229 --watch server.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

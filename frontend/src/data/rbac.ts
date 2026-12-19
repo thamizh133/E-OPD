@@ -12,7 +12,9 @@ export type ResourceKey =
   | 'lab_tests_catalog'
   | 'lab_report'
   | 'inventory'
-  | 'billing';
+  | 'billing'
+  | 'discharge_summary'
+  | 'clinical_notes';
 
 export const ROLE_META: Record<
   Role,
@@ -92,12 +94,15 @@ export const PAGE_ROUTES: Record<PageId, string> = {
   Existing_Patient_Details_page: '/patients',
   Patient_Vitals_page: '/vitals',
   Patient_Triage_page: '/triage',
+  Prescribed_Patients_Page: '/patients/prescribed',
   Pharmacist_Signup_page: '/signup/pharmacist',
   Lab_Technician_Signup_page: '/signup/lab-tech',
   Doctor_Profile_Page: '/profile/doctor',
   Nurse_Profile_Page: '/profile/nurse',
   Lab_Technician_Profile_Page: '/profile/lab-tech',
   Pharmacist_Profile_Page: '/profile/pharmacist',
+  Admin_Signup_page: '/signup/admin',
+  Admin_Profile_Page: '/profile/admin',
   E_Prescription_Generation: '/e-prescription/generate',
   E_Prescription_View: '/e-prescription/view',
   Billing_Page: '/billing',
@@ -110,6 +115,8 @@ export const PAGE_ROUTES: Record<PageId, string> = {
   Patient_Reports_Page: '/patient/reports',
   Patient_Bills_Page: '/patient/bills',
   Activity_Log_Page: '/activity-logs',
+  Discharge_Summary_Page: '/discharge-summary',
+  Clinical_Notes_Page: '/clinical-notes',
 };
 
 export function resolvePageFromPath(pathname: string): PageId {
@@ -131,6 +138,8 @@ export const ROLE_ALLOWED_PAGES: Record<Role, PageId[]> = {
     'Admin_Dashboard_Page',
     'Clinic_Profile_Page',
     'Settings_Page',
+    'Admin_Signup_page',
+    'Admin_Profile_Page',
     'Doctor_Signup_page',
     'Doctor_Profile_Page',
     'Nurse/Staff_Signup_page',
@@ -141,14 +150,17 @@ export const ROLE_ALLOWED_PAGES: Record<Role, PageId[]> = {
     'Pharmacist_Profile_Page',
     'New_Patient_Signup_page',
     'Existing_Patient_Details_page',
+    'Prescribed_Patients_Page',
     'E_Prescription_View',
     'Lab_Report_Entry_Page',
     'Lab_Report_Print_Page',
     'Inventory_Page',
     'Activity_Log_Page',
+    'Clinical_Notes_Page',
   ],
   DOCTOR: [
     'Patient_Triage_page',
+    'Prescribed_Patients_Page',
     'Existing_Patient_Details_page',
     'New_Patient_Signup_page',
     'Patient_Vitals_page',
@@ -157,18 +169,21 @@ export const ROLE_ALLOWED_PAGES: Record<Role, PageId[]> = {
     'Lab_Report_Entry_Page',
     'Lab_Report_Print_Page',
     'Inventory_Page',
-    'Doctor_Profile_Page',
     'Clinic_Profile_Page',
+    'Discharge_Summary_Page',
+    'Clinical_Notes_Page',
   ],
   NURSE: [
     'New_Patient_Signup_page',
     'Existing_Patient_Details_page',
+    'Prescribed_Patients_Page',
     'Patient_Vitals_page',
     'Patient_Triage_page',
     'E_Prescription_View',
     'Lab_Report_Print_Page',
-    'Nurse_Profile_Page',
     'Clinic_Profile_Page',
+    'Discharge_Summary_Page',
+    'Clinical_Notes_Page',
   ],
   LAB_TECH: [
     'Lab_Report_Entry_Page',
@@ -176,14 +191,12 @@ export const ROLE_ALLOWED_PAGES: Record<Role, PageId[]> = {
     'Lab_Report_Print_Page',
     'E_Prescription_View',
     'Inventory_Page',
-    'Lab_Technician_Profile_Page',
     'Clinic_Profile_Page',
   ],
   PHARMACIST: [
     'Billing_Page',
     'Inventory_Page',
     'E_Prescription_View',
-    'Pharmacist_Profile_Page',
     'Clinic_Profile_Page',
   ],
   PATIENT: [
@@ -209,16 +222,18 @@ export const RBAC_MATRIX: Record<Role, Record<ResourceKey, CrudAccess>> = {
     staff_profiles: 'CRUD',
     patient_profile: 'CRUD',
     patient_vitals: 'READ',
-    patient_triage: 'READ',
+    patient_triage: 'CRU',
     e_prescription: 'READ',
     lab_tests_catalog: 'CRUD',
     lab_report: 'READ',
     inventory: 'CRUD',
     billing: 'READ',
+    discharge_summary: 'READ',
+    clinical_notes: 'READ',
   },
   DOCTOR: {
     clinic: 'READ',
-    staff_profiles: 'CRU',
+    staff_profiles: 'NONE',
     patient_profile: 'CRUD',
     patient_vitals: 'CRUD',
     patient_triage: 'CRUD',
@@ -227,10 +242,12 @@ export const RBAC_MATRIX: Record<Role, Record<ResourceKey, CrudAccess>> = {
     lab_report: 'READ',
     inventory: 'READ',
     billing: 'NONE',
+    discharge_summary: 'CRUD',
+    clinical_notes: 'CRUD',
   },
   NURSE: {
     clinic: 'READ',
-    staff_profiles: 'READ',
+    staff_profiles: 'NONE',
     patient_profile: 'CRU',
     patient_vitals: 'CRU',
     patient_triage: 'CRU',
@@ -239,10 +256,12 @@ export const RBAC_MATRIX: Record<Role, Record<ResourceKey, CrudAccess>> = {
     lab_report: 'READ',
     inventory: 'READ',
     billing: 'NONE',
+    discharge_summary: 'CRU',
+    clinical_notes: 'CRUD',
   },
   LAB_TECH: {
     clinic: 'READ',
-    staff_profiles: 'READ',
+    staff_profiles: 'NONE',
     patient_profile: 'READ',
     patient_vitals: 'NONE',
     patient_triage: 'NONE',
@@ -251,10 +270,12 @@ export const RBAC_MATRIX: Record<Role, Record<ResourceKey, CrudAccess>> = {
     lab_report: 'CRU',
     inventory: 'READ',
     billing: 'NONE',
+    discharge_summary: 'NONE',
+    clinical_notes: 'NONE',
   },
   PHARMACIST: {
     clinic: 'READ',
-    staff_profiles: 'READ',
+    staff_profiles: 'NONE',
     patient_profile: 'READ',
     patient_vitals: 'NONE',
     patient_triage: 'NONE',
@@ -263,6 +284,8 @@ export const RBAC_MATRIX: Record<Role, Record<ResourceKey, CrudAccess>> = {
     lab_report: 'NONE',
     inventory: 'CRU',
     billing: 'CRU',
+    discharge_summary: 'NONE',
+    clinical_notes: 'NONE',
   },
   PATIENT: {
     clinic: 'READ',
@@ -275,6 +298,8 @@ export const RBAC_MATRIX: Record<Role, Record<ResourceKey, CrudAccess>> = {
     lab_report: 'READ',
     inventory: 'NONE',
     billing: 'READ',
+    discharge_summary: 'NONE',
+    clinical_notes: 'NONE',
   },
 };
 
